@@ -1,6 +1,7 @@
 package com.lovetwo.chat
 
 import android.app.Activity
+import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
@@ -32,7 +33,7 @@ class PhoneAuthManager(private val activity: Activity) {
                         }
                 }
 
-                override fun onVerificationFailed(e: Exception) {
+                override fun onVerificationFailed(e: FirebaseException) {
                     onError(e.localizedMessage ?: "تعذر إرسال رمز التحقق")
                 }
 
