@@ -1,7 +1,5 @@
-
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LOVE TWO ❤️</string>
     <string name="firebase_database_url">https://love-two-chat-default-rtdb.asia-southeast1.firebasedatabase.app</string>
 </resources>
-
