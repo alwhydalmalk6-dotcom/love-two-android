@@ -211,6 +211,10 @@ fun PhoneLoginScreen() {
                 }
             }
 
+            Spacer(Modifier.height(20.dp))
+
+            ContactInviteSection()
+
             if (message.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Text(
