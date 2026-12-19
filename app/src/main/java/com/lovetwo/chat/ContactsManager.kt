@@ -12,6 +12,28 @@ class ContactsManager(context: Context) {
 
     private val resolver = context.contentResolver
 
+    private fun normalizeKey(raw: String): String {
+        var digits = raw.mapNotNull { it.digitToIntOrNull() }
+            .joinToString("")
+
+        if (digits.startsWith("00")) {
+            digits = digits.removePrefix("00")
+        }
+
+        return when {
+            digits.startsWith("967") &&
+                digits.length == 12 -> digits.removePrefix("967")
+
+            digits.startsWith("0") &&
+                digits.length == 10 -> digits.removePrefix("0")
+
+            digits.startsWith("7") &&
+                digits.length == 9 -> digits
+
+            else -> digits
+        }
+    }
+
     fun loadContacts(): List<ContactItem> {
         val contacts = LinkedHashMap<String, ContactItem>()
 
@@ -39,7 +61,7 @@ class ContactsManager(context: Context) {
             while (cursor.moveToNext()) {
                 val name = cursor.getString(nameIndex)?.trim().orEmpty()
                 val number = cursor.getString(numberIndex)?.trim().orEmpty()
-                val key = number.filter { it.isDigit() }
+                val key = normalizeKey(number)
 
                 if (name.isNotBlank() && key.isNotBlank()) {
                     contacts.putIfAbsent(

@@ -9,11 +9,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
+private fun normalizeYemenPhone(raw: String): String? {
+    var digits = raw.mapNotNull { char ->
+        char.digitToIntOrNull()?.toString()
+    }.joinToString("")
+
+    if (digits.startsWith("00")) {
+        digits = digits.drop(2)
+    }
+
+    val international = when {
+        digits.startsWith("967") -> "+$digits"
+        digits.startsWith("0") && digits.length == 10 ->
+            "+967${digits.drop(1)}"
+        digits.startsWith("7") && digits.length == 9 ->
+            "+967$digits"
+        else -> return null
+    }
+
+    return international.takeIf {
+        it.matches(Regex("^\\+9677[0-9]{8}$"))
+    }
+}
+
 @Composable
 fun ContactInviteSection() {
     val context = LocalContext.current
-    var selectedContact by remember { mutableStateOf<ContactItem?>(null) }
+    val inviteManager = remember { InviteManager() }
+
+    var selectedContact by remember {
+        mutableStateOf<ContactItem?>(null)
+    }
     var message by remember { mutableStateOf("") }
+    var creatingInvite by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -43,32 +71,88 @@ fun ContactInviteSection() {
             Spacer(Modifier.height(10.dp))
 
             Button(
+                enabled = !creatingInvite,
                 onClick = {
-                    val number = contact.phoneNumber.filter { it.isDigit() }
-                    val text = Uri.encode(
-                        "مرحبًا ${contact.name} ❤️\n" +
-                        "أدعوك للانضمام إلى تطبيق LOVE TWO، " +
-                        "مساحتنا الخاصة التي تجمع قلبين فقط."
-                    )
+                    val phone = normalizeYemenPhone(contact.phoneNumber)
 
-                    try {
-                        val intent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://wa.me/$number?text=$text")
-                        )
-                        context.startActivity(intent)
-                    } catch (e: Exception) {
-                        message = "تعذر فتح واتساب"
+                    if (phone == null) {
+                        message = "رقم الهاتف غير صالح. نحتاج رقمًا يمنيًا صحيحًا."
+                        return@Button
                     }
+
+                    creatingInvite = true
+                    message = "جارٍ إنشاء الدعوة..."
+
+                    inviteManager.createInvite(
+                        recipientPhone = phone,
+                        onSuccess = { token ->
+                            val invitationText =
+                                "مرحبًا ${contact.name} ❤️\n\n" +
+                                "أدعوك للانضمام إلى LOVE TWO، " +
+                                "مساحتنا الخاصة التي تجمع قلبين فقط.\n\n" +
+                                "رمز الدعوة:\n$token\n\n" +
+                                "سجّل برقم هاتفك ثم أدخل هذا الرمز لقبول الدعوة. " +
+                                "صلاحية الرمز 7 أيام."
+
+                            val encoded = Uri.encode(invitationText)
+                            val whatsappNumber = phone.removePrefix("+")
+
+                            try {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(
+                                        "https://wa.me/$whatsappNumber?text=$encoded"
+                                    )
+                                )
+                                context.startActivity(intent)
+                                message = "تم تجهيز الدعوة. راجع الرسالة واضغط إرسال في واتساب ❤️"
+                            } catch (_: Exception) {
+                                try {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, invitationText)
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            shareIntent,
+                                            "مشاركة دعوة LOVE TWO ❤️"
+                                        )
+                                    )
+                                    message = "تم تجهيز الدعوة. اختر وسيلة المشاركة واضغط إرسال."
+                                } catch (_: Exception) {
+                                    message = "تعذر فتح المشاركة. لم تُرسل الدعوة."
+                                }
+                            }
+
+                            creatingInvite = false
+                        },
+                        onError = { error ->
+                            creatingInvite = false
+                            message = error
+                        }
+                    )
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("إرسال دعوة عبر واتساب ❤️")
+                if (creatingInvite) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("جارٍ إنشاء الدعوة...")
+                } else {
+                    Text("تجهيز دعوة واتساب ❤️")
+                }
             }
         }
 
         if (message.isNotBlank()) {
-            Text(message, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                message,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }

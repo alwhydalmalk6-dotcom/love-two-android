@@ -56,6 +56,13 @@ fun PhoneLoginScreen() {
     var profileLoaded by remember { mutableStateOf(false) }
     var profileSaving by remember { mutableStateOf(false) }
     var profileSaved by remember { mutableStateOf(false) }
+    var inviteToken by remember { mutableStateOf("") }
+    var acceptingInvite by remember { mutableStateOf(false) }
+    var pairId by remember { mutableStateOf<String?>(null) }
+    var pairStatusLoaded by remember { mutableStateOf(false) }
+    var pairStatusError by remember { mutableStateOf(false) }
+
+    val pairManager = remember { PairManager() }
 
     val uid = authManager.currentUserId()
 
@@ -73,6 +80,35 @@ fun PhoneLoginScreen() {
                     profileLoaded = true
                 }
             )
+
+        }
+    }
+
+    DisposableEffect(loggedIn, uid) {
+        pairId = null
+        pairStatusLoaded = false
+        pairStatusError = false
+
+        if (loggedIn && uid != null) {
+            val registration = profileManager.listenPairId(
+                uid = uid,
+                onResult = { newPairId ->
+                    pairId = newPairId
+                    pairStatusError = false
+                    pairStatusLoaded = true
+                },
+                onError = { error ->
+                    message = error
+                    pairStatusError = true
+                    pairStatusLoaded = true
+                }
+            )
+
+            onDispose {
+                registration.remove()
+            }
+        } else {
+            onDispose { }
         }
     }
 
@@ -213,7 +249,75 @@ fun PhoneLoginScreen() {
 
             Spacer(Modifier.height(20.dp))
 
-            ContactInviteSection()
+            if (profileSaved && pairStatusLoaded && !pairStatusError) {
+                if (pairId != null) {
+                    Text(
+                        "أصبحتما مرتبطين في LOVE TWO ❤️",
+                        color = Pink,
+                        textAlign = TextAlign.Center
+                    )
+                } else {
+                    Text(
+                        "لديك رمز دعوة؟ أدخله هنا للارتباط بالشخص الذي دعاك.",
+                        color = White,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = inviteToken,
+                        onValueChange = { inviteToken = it.trim().take(50) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("رمز الدعوة") },
+                        singleLine = true
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Button(
+                        onClick = {
+                            acceptingInvite = true
+                            message = ""
+                            pairManager.acceptInvite(
+                                inviteToken = inviteToken,
+                                onSuccess = { newPairId ->
+                                    pairId = newPairId
+                                    inviteToken = ""
+                                    acceptingInvite = false
+                                    message = "تم قبول الدعوة وأصبحتم مرتبطين ❤️"
+                                },
+                                onError = { error ->
+                                    acceptingInvite = false
+                                    message = error
+                                }
+                            )
+                        },
+                        enabled = !acceptingInvite && inviteToken.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (acceptingInvite) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("قبول الدعوة ❤️")
+                        }
+                    }
+
+                    ContactInviteSection()
+                }
+            } else if (profileSaved && pairStatusError) {
+                Text(
+                    "تعذر التحقق من حالة الارتباط. تحقق من اتصال الإنترنت ثم أعد فتح التطبيق.",
+                    color = Pink,
+                    textAlign = TextAlign.Center,
+                    fontSize = 13.sp
+                )
+            } else if (profileSaved) {
+                CircularProgressIndicator(color = Pink)
+            }
 
             if (message.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))

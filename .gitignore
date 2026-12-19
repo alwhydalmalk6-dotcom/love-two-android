@@ -5,3 +5,8 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+
+# Local backups and emulator test files
+*.backup
+firestore-debug.log
+create-test.js

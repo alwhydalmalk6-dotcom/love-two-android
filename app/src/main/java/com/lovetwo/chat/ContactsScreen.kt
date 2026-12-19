@@ -27,6 +27,9 @@ fun ContactsScreen(
         mutableStateOf<List<ContactItem>>(emptyList())
     }
     var loading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf(false) }
+    var retryCount by remember { mutableIntStateOf(0) }
+
     var permissionGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -40,14 +43,26 @@ fun ContactsScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         permissionGranted = granted
+        loadError = false
     }
 
-    LaunchedEffect(permissionGranted) {
+    LaunchedEffect(permissionGranted, retryCount) {
         if (permissionGranted) {
             loading = true
-            contacts = withContext(Dispatchers.IO) {
-                ContactsManager(context).loadContacts()
+            loadError = false
+
+            try {
+                contacts = withContext(Dispatchers.IO) {
+                    ContactsManager(context).loadContacts()
+                }
+            } catch (_: Exception) {
+                contacts = emptyList()
+                loadError = true
+            } finally {
+                loading = false
             }
+        } else {
+            contacts = emptyList()
             loading = false
         }
     }
@@ -61,6 +76,10 @@ fun ContactsScreen(
         Spacer(Modifier.height(12.dp))
 
         if (!permissionGranted) {
+            Text("يلزم السماح بالوصول إلى جهات الاتصال لاختيار شخص.")
+
+            Spacer(Modifier.height(8.dp))
+
             Button(
                 onClick = {
                     launcher.launch(Manifest.permission.READ_CONTACTS)
@@ -70,6 +89,23 @@ fun ContactsScreen(
             }
         } else if (loading) {
             CircularProgressIndicator()
+        } else if (loadError) {
+            Text("تعذر تحميل جهات الاتصال. تحقق من الإذن ثم أعد المحاولة.")
+
+            Spacer(Modifier.height(8.dp))
+
+            Button(
+                onClick = {
+                    permissionGranted =
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.READ_CONTACTS
+                        ) == PackageManager.PERMISSION_GRANTED
+                    retryCount++
+                }
+            ) {
+                Text("إعادة المحاولة")
+            }
         } else if (contacts.isEmpty()) {
             Text("لا توجد جهات اتصال")
         } else {
