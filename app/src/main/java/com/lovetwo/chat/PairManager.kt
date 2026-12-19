@@ -5,6 +5,14 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 
+data class PartnerProfile(
+    val uid: String,
+    val displayName: String,
+    val phoneNumber: String
+)
+
+
+
 class PairManager {
 
     private val db = FirebaseFirestore.getInstance()
@@ -111,4 +119,57 @@ class PairManager {
             onError(error.localizedMessage ?: "تعذر قبول الدعوة")
         }
     }
+
+    fun loadPartnerProfile(
+        pairId: String,
+        onResult: (PartnerProfile) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val currentUid = auth.currentUser?.uid
+
+        if (currentUid == null) {
+            onError("يجب تسجيل الدخول أولاً")
+            return
+        }
+
+        db.collection("pairs").document(pairId).get()
+            .addOnSuccessListener { pair ->
+                val members = pair.get("members") as? List<*>
+                val partnerUid = members
+                    ?.filterIsInstance<String>()
+                    ?.firstOrNull { it != currentUid }
+
+                if (!pair.exists() || pair.getString("status") != "active"
+                    || currentUid !in (members ?: emptyList<Any>())
+                    || partnerUid.isNullOrBlank()
+                ) {
+                    onError("تعذر العثور على الشريك المرتبط")
+                    return@addOnSuccessListener
+                }
+
+                db.collection("users").document(partnerUid).get()
+                    .addOnSuccessListener { profile ->
+                        if (!profile.exists()) {
+                            onError("ملف الشريك غير موجود")
+                            return@addOnSuccessListener
+                        }
+
+                        onResult(
+                            PartnerProfile(
+                                uid = partnerUid,
+                                displayName = profile.getString("displayName") ?: "الشريك",
+                                phoneNumber = profile.getString("phoneNumber") ?: ""
+                            )
+                        )
+                    }
+                    .addOnFailureListener {
+                        onError(it.localizedMessage ?: "تعذر تحميل بيانات الشريك")
+                    }
+            }
+            .addOnFailureListener {
+                onError(it.localizedMessage ?: "تعذر تحميل بيانات الارتباط")
+            }
+    }
+
+
 }

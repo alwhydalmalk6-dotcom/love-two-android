@@ -10,3 +10,4 @@ keystore.properties
 *.backup
 firestore-debug.log
 create-test.js
+node_modules/

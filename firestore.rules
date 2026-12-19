@@ -216,6 +216,71 @@ service cloud.firestore {
       allow list, update, delete: if false;
     }
 
+
+    match /pairs/{pairId}/messages/{messageId} {
+      allow get, list: if signedIn()
+        && get(pairPath(pairId)).data.status == 'active'
+        && request.auth.uid in get(pairPath(pairId)).data.members;
+
+      allow create: if signedIn()
+        && get(pairPath(pairId)).data.status == 'active'
+        && request.auth.uid in get(pairPath(pairId)).data.members
+        && request.resource.data.keys().hasAll([
+          'senderId', 'text', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'senderId', 'text', 'createdAt'
+        ])
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 4000
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /presence/{userId} {
+      allow get: if signedIn() && (
+        request.auth.uid == userId
+        ||
+        (
+          get(userPath(userId)).data.get('pairId', null) != null
+          && get(userPath(request.auth.uid)).data.get('pairId', null)
+               == get(userPath(userId)).data.pairId
+          && get(pairPath(get(userPath(userId)).data.pairId)).data.status == 'active'
+          && request.auth.uid in get(pairPath(get(userPath(userId)).data.pairId)).data.members
+          && userId in get(pairPath(get(userPath(userId)).data.pairId)).data.members
+        )
+      );
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['online', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['online', 'updatedAt'])
+        && request.resource.data.online == true
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['online', 'updatedAt', 'lastSeen'])
+        && request.resource.data.online is bool
+        && request.resource.data.updatedAt == request.time
+        && (
+          !request.resource.data.keys().hasAny(['lastSeen'])
+          || (
+            request.resource.data.online == false
+            && request.resource.data.lastSeen == request.time
+          )
+          || (
+            resource.data.keys().hasAny(['lastSeen'])
+            && request.resource.data.lastSeen == resource.data.lastSeen
+          )
+        );
+
+      allow list, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

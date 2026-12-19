@@ -1,5 +1,8 @@
 package com.lovetwo.chat
 
+import com.google.firebase.auth.FirebaseAuth
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -110,6 +113,54 @@ fun PhoneLoginScreen() {
         } else {
             onDispose { }
         }
+    }
+
+    val presenceManager = remember { PresenceManager() }
+
+    DisposableEffect(loggedIn, uid) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (loggedIn && uid != null) {
+                when (event) {
+                    Lifecycle.Event.ON_START -> presenceManager.startPresence(uid)
+                    Lifecycle.Event.ON_STOP -> presenceManager.stopPresence(uid)
+                    else -> Unit
+                }
+            }
+        }
+
+        activity.lifecycle.addObserver(observer)
+
+        if (
+            loggedIn &&
+            uid != null &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        ) {
+            presenceManager.startPresence(uid)
+        }
+
+        onDispose {
+            activity.lifecycle.removeObserver(observer)
+            if (loggedIn && uid != null) {
+                presenceManager.stopPresence(uid)
+            }
+        }
+    }
+
+    val activePairId = pairId
+
+    if (
+        loggedIn &&
+        profileSaved &&
+        pairStatusLoaded &&
+        !pairStatusError &&
+        activePairId != null &&
+        uid != null
+    ) {
+        ChatScreen(
+            pairId = activePairId,
+            currentUserId = uid
+        )
+        return
     }
 
     Column(
