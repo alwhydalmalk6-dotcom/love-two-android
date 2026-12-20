@@ -42,6 +42,7 @@ fun ContactInviteSection() {
     }
     var message by remember { mutableStateOf("") }
     var creatingInvite by remember { mutableStateOf(false) }
+    var recipientEmail by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -67,6 +68,14 @@ fun ContactInviteSection() {
             Spacer(Modifier.height(12.dp))
 
             Text("جهة الاتصال المختارة: ${contact.name}")
+              OutlinedTextField(
+                  value = recipientEmail,
+                  onValueChange = { recipientEmail = it },
+                  label = { Text("بريد الشريك الإلكتروني") },
+                  placeholder = { Text("example@email.com") },
+                  singleLine = true,
+                  modifier = Modifier.fillMaxWidth()
+              )
 
             Spacer(Modifier.height(10.dp))
 
@@ -80,10 +89,16 @@ fun ContactInviteSection() {
                         return@Button
                     }
 
+                      if (recipientEmail.isBlank()) {
+                          message = "أدخل بريد الشريك الإلكتروني أولاً"
+                          return@Button
+                      }
+
                     creatingInvite = true
                     message = "جارٍ إنشاء الدعوة..."
 
                     inviteManager.createInvite(
+                          recipientEmail = recipientEmail,
                         recipientPhone = phone,
                         onSuccess = { token ->
                             val invitationText =
@@ -91,7 +106,7 @@ fun ContactInviteSection() {
                                 "أدعوك للانضمام إلى LOVE TWO، " +
                                 "مساحتنا الخاصة التي تجمع قلبين فقط.\n\n" +
                                 "رمز الدعوة:\n$token\n\n" +
-                                "سجّل برقم هاتفك ثم أدخل هذا الرمز لقبول الدعوة. " +
+                                "سجّل ببريدك الإلكتروني المؤكد ثم أدخل هذا الرمز لقبول الدعوة. " +
                                 "صلاحية الرمز 7 أيام."
 
                             val encoded = Uri.encode(invitationText)

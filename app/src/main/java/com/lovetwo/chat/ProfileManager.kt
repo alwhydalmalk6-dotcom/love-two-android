@@ -25,6 +25,21 @@ class ProfileManager {
             }
     }
 
+    fun loadPhoneNumber(
+        uid: String,
+        onResult: (String?) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        db.collection("users").document(uid)
+            .get()
+            .addOnSuccessListener { document ->
+                onResult(document.getString("phoneNumber"))
+            }
+            .addOnFailureListener {
+                onError(it.localizedMessage ?: "تعذر تحميل رقم الهاتف")
+            }
+    }
+
     fun loadPairId(
         uid: String,
         onResult: (String?) -> Unit,
@@ -39,7 +54,6 @@ class ProfileManager {
                 onError(it.localizedMessage ?: "تعذر التحقق من حالة الارتباط")
             }
     }
-
 
     fun listenPairId(
         uid: String,
@@ -60,6 +74,7 @@ class ProfileManager {
     fun saveProfile(
         uid: String,
         displayName: String,
+        phoneNumber: String,
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
@@ -70,17 +85,16 @@ class ProfileManager {
             return
         }
 
-        val verifiedPhone = currentUser.phoneNumber
-
-        if (verifiedPhone.isNullOrBlank()) {
-            onError("تعذر الحصول على رقم الهاتف الموثّق")
-            return
-        }
-
         val cleanName = displayName.trim()
+        val cleanPhone = phoneNumber.trim()
 
         if (cleanName.length !in 2..30) {
             onError("الاسم يجب أن يكون بين حرفين و30 حرفًا")
+            return
+        }
+
+        if (!cleanPhone.matches(Regex("^\\+9677[0-9]{8}$"))) {
+            onError("أدخل رقم يمنياً صحيحاً مثل +9677XXXXXXXX")
             return
         }
 
@@ -89,7 +103,7 @@ class ProfileManager {
         ref.get().addOnSuccessListener { document ->
             val updates = hashMapOf<String, Any>(
                 "displayName" to cleanName,
-                "phoneNumber" to verifiedPhone,
+                "phoneNumber" to cleanPhone,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
 

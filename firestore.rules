@@ -8,12 +8,23 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function phoneNumber() {
-      return request.auth.token.get('phone_number', '');
+    function verifiedEmail() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
     }
 
     function userPath(uid) {
       return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function phoneNumber() {
+      return get(userPath(request.auth.uid)).data.get('phoneNumber', '');
     }
 
     function invitePath(id) {
@@ -37,7 +48,8 @@ service cloud.firestore {
         && invite.createdBy != request.auth.uid
         && invite.status == 'pending'
         && invite.expiresAt > request.time
-        && invite.recipientPhone == phoneNumber()
+        && verifiedEmail()
+        && invite.recipientEmail == authEmail()
         && inviteAfter.status == 'accepted'
         && inviteAfter.acceptedBy == request.auth.uid
         && inviteAfter.pairId == pairId
@@ -70,8 +82,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'displayName', 'phoneNumber', 'createdAt', 'updatedAt'
         ])
-        && phoneNumber() != ''
-        && request.resource.data.phoneNumber == phoneNumber()
+        && request.resource.data.phoneNumber is string
+        && request.resource.data.phoneNumber.matches('^\\+9677[0-9]{8}$')
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 30
@@ -91,8 +103,8 @@ service cloud.firestore {
                 .affectedKeys().hasAny(['phoneNumber'])
               ||
               (
-                resource.data.get('phoneNumber', null) == null
-                && request.resource.data.phoneNumber == phoneNumber()
+                request.resource.data.phoneNumber is string
+                && request.resource.data.phoneNumber.matches('^\\+9677[0-9]{8}$')
               )
             )
             && request.resource.data.displayName is string
@@ -115,20 +127,21 @@ service cloud.firestore {
     }
 
     match /invites/{inviteId} {
-      allow create: if signedIn()
-        && phoneNumber() != ''
+      allow create: if verifiedEmail()
         && request.resource.data.keys().hasAll([
-          'createdBy', 'recipientPhone', 'status',
-          'createdAt', 'expiresAt'
+          'createdBy', 'recipientEmail', 'recipientPhone',
+          'status', 'createdAt', 'expiresAt'
         ])
         && request.resource.data.keys().hasOnly([
-          'createdBy', 'recipientPhone', 'status',
-          'createdAt', 'expiresAt'
+          'createdBy', 'recipientEmail', 'recipientPhone',
+          'status', 'createdAt', 'expiresAt'
         ])
         && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.recipientEmail is string
+        && request.resource.data.recipientEmail == request.resource.data.recipientEmail.lower()
+        && request.resource.data.recipientEmail != authEmail()
         && request.resource.data.recipientPhone is string
         && request.resource.data.recipientPhone.matches('^\\+9677[0-9]{8}$')
-        && request.resource.data.recipientPhone != phoneNumber()
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time
         && request.resource.data.expiresAt is timestamp
@@ -140,16 +153,18 @@ service cloud.firestore {
       allow get: if signedIn()
         && (
           resource.data.createdBy == request.auth.uid
-          || resource.data.recipientPhone == phoneNumber()
+          || (
+            verifiedEmail()
+            && resource.data.recipientEmail == authEmail()
+          )
         );
 
       allow list: if false;
 
-      allow update: if signedIn()
-        && phoneNumber() != ''
+      allow update: if verifiedEmail()
         && resource.data.status == 'pending'
         && resource.data.expiresAt > request.time
-        && resource.data.recipientPhone == phoneNumber()
+        && resource.data.recipientEmail == authEmail()
         && request.resource.data.diff(resource.data)
              .affectedKeys().hasAll([
                'status', 'acceptedBy', 'pairId', 'acceptedAt'
@@ -175,8 +190,7 @@ service cloud.firestore {
     }
 
     match /pairs/{pairId} {
-      allow create: if signedIn()
-        && phoneNumber() != ''
+      allow create: if verifiedEmail()
         && request.resource.data.keys().hasAll([
           'members', 'status', 'inviteId', 'createdAt'
         ])
@@ -190,21 +204,17 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && get(invitePath(request.resource.data.inviteId)).data.status == 'pending'
         && get(invitePath(request.resource.data.inviteId)).data.expiresAt > request.time
-        && get(invitePath(request.resource.data.inviteId)).data.createdBy
-             != request.auth.uid
-        && request.resource.data.members
-             == [
-               get(invitePath(request.resource.data.inviteId)).data.createdBy,
-               request.auth.uid
-             ]
-        && get(invitePath(request.resource.data.inviteId)).data.recipientPhone
-             == phoneNumber()
+        && get(invitePath(request.resource.data.inviteId)).data.createdBy != request.auth.uid
+        && request.resource.data.members == [
+          get(invitePath(request.resource.data.inviteId)).data.createdBy,
+          request.auth.uid
+        ]
+        && get(invitePath(request.resource.data.inviteId)).data.recipientEmail == authEmail()
         && get(userPath(request.auth.uid)).data.get('pairId', null) == null
         && get(userPath(get(invitePath(request.resource.data.inviteId)).data.createdBy))
              .data.get('pairId', null) == null
         && getAfter(invitePath(request.resource.data.inviteId)).data.status == 'accepted'
-        && getAfter(invitePath(request.resource.data.inviteId)).data.acceptedBy
-             == request.auth.uid
+        && getAfter(invitePath(request.resource.data.inviteId)).data.acceptedBy == request.auth.uid
         && getAfter(invitePath(request.resource.data.inviteId)).data.pairId == pairId
         && getAfter(userPath(request.auth.uid)).data.pairId == pairId
         && getAfter(userPath(get(invitePath(request.resource.data.inviteId)).data.createdBy))

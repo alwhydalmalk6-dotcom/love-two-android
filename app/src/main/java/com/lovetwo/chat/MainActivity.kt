@@ -1,12 +1,14 @@
 package com.lovetwo.chat
 
-import com.google.firebase.auth.FirebaseAuth
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,8 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,29 +38,36 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                PhoneLoginScreen()
+                EmailLoginScreen()
             }
         }
     }
 }
 
 @Composable
-fun PhoneLoginScreen() {
+fun EmailLoginScreen() {
     val activity = androidx.compose.ui.platform.LocalContext.current as ComponentActivity
-    val authManager = remember { PhoneAuthManager(activity) }
+    val authManager = remember { EmailAuthManager() }
     val profileManager = remember { ProfileManager() }
 
-    var phone by remember { mutableStateOf("+967") }
-    var code by remember { mutableStateOf("") }
-    var codeSent by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isCreatingAccount by remember { mutableStateOf(false) }
+
+    var profilePhone by remember { mutableStateOf("+967") }
     var loggedIn by remember {
         mutableStateOf(authManager.currentUserId() != null)
+    }
+    var emailVerified by remember {
+        mutableStateOf(authManager.isEmailVerified())
     }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
     var profileName by remember { mutableStateOf("") }
     var profileLoaded by remember { mutableStateOf(false) }
+    var profileNameLoaded by remember { mutableStateOf(false) }
+    var profilePhoneLoaded by remember { mutableStateOf(false) }
     var profileSaving by remember { mutableStateOf(false) }
     var profileSaved by remember { mutableStateOf(false) }
     var inviteToken by remember { mutableStateOf("") }
@@ -69,30 +80,56 @@ fun PhoneLoginScreen() {
 
     val uid = authManager.currentUserId()
 
-    LaunchedEffect(loggedIn) {
-        if (loggedIn && uid != null) {
+    LaunchedEffect(loggedIn, emailVerified, uid) {
+        if (loggedIn && emailVerified && uid != null) {
+            profileLoaded = false
+            profileNameLoaded = false
+            profilePhoneLoaded = false
+
             profileManager.loadProfile(
                 uid = uid,
                 onResult = { name ->
                     profileName = name ?: ""
-                    profileLoaded = true
-                    profileSaved = !name.isNullOrBlank()
+                    profileNameLoaded = true
+                    if (profilePhoneLoaded) {
+                        profileLoaded = true
+                        profileSaved = profileName.isNotBlank() &&
+                            profilePhone.isNotBlank()
+                    }
                 },
                 onError = {
                     message = it
-                    profileLoaded = true
+                    profileNameLoaded = true
+                    if (profilePhoneLoaded) profileLoaded = true
                 }
             )
 
+            profileManager.loadPhoneNumber(
+                uid = uid,
+                onResult = { savedPhone ->
+                    profilePhone = savedPhone ?: ""
+                    profilePhoneLoaded = true
+                    if (profileNameLoaded) {
+                        profileLoaded = true
+                        profileSaved = profileName.isNotBlank() &&
+                            profilePhone.isNotBlank()
+                    }
+                },
+                onError = {
+                    message = it
+                    profilePhoneLoaded = true
+                    if (profileNameLoaded) profileLoaded = true
+                }
+            )
         }
     }
 
-    DisposableEffect(loggedIn, uid) {
+    DisposableEffect(loggedIn, emailVerified, uid) {
         pairId = null
         pairStatusLoaded = false
         pairStatusError = false
 
-        if (loggedIn && uid != null) {
+        if (loggedIn && emailVerified && uid != null) {
             val registration = profileManager.listenPairId(
                 uid = uid,
                 onResult = { newPairId ->
@@ -117,9 +154,9 @@ fun PhoneLoginScreen() {
 
     val presenceManager = remember { PresenceManager() }
 
-    DisposableEffect(loggedIn, uid) {
+    DisposableEffect(loggedIn, emailVerified, uid) {
         val observer = LifecycleEventObserver { _, event ->
-            if (loggedIn && uid != null) {
+            if (loggedIn && emailVerified && uid != null) {
                 when (event) {
                     Lifecycle.Event.ON_START -> presenceManager.startPresence(uid)
                     Lifecycle.Event.ON_STOP -> presenceManager.stopPresence(uid)
@@ -132,6 +169,7 @@ fun PhoneLoginScreen() {
 
         if (
             loggedIn &&
+            emailVerified &&
             uid != null &&
             activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         ) {
@@ -148,8 +186,110 @@ fun PhoneLoginScreen() {
 
     val activePairId = pairId
 
+    if (loggedIn && !emailVerified) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Background)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                Icons.Default.Favorite,
+                contentDescription = null,
+                tint = Pink,
+                modifier = Modifier.size(58.dp)
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                "تأكيد بريدك الإلكتروني ❤️",
+                color = White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                "أرسلنا لك رسالة تأكيد. افتح بريدك واضغط رابط التأكيد، ثم ارجع إلى التطبيق.",
+                color = Muted,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(22.dp))
+
+            Button(
+                onClick = {
+                    loading = true
+                    message = ""
+                    authManager.sendVerificationEmail(
+                        onSuccess = {
+                            loading = false
+                            message = "تم إرسال رسالة التأكيد ❤️"
+                        },
+                        onError = {
+                            loading = false
+                            message = it
+                        }
+                    )
+                },
+                enabled = !loading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("إعادة إرسال رسالة التأكيد")
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    loading = true
+                    message = ""
+                    authManager.reloadUser(
+                        onSuccess = { verified ->
+                            emailVerified = verified
+                            loading = false
+                            message = if (verified) {
+                                "تم تأكيد بريدك بنجاح ❤️"
+                            } else {
+                                "لم يتم تأكيد البريد بعد. افتح رسالة التأكيد أولاً."
+                            }
+                        },
+                        onError = {
+                            loading = false
+                            message = it
+                        }
+                    )
+                },
+                enabled = !loading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("تحققت من بريدي")
+            }
+
+            if (loading) {
+                Spacer(Modifier.height(16.dp))
+                CircularProgressIndicator(color = Pink)
+            }
+
+            if (message.isNotBlank()) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    message,
+                    color = Pink,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        return
+    }
+
     if (
         loggedIn &&
+        emailVerified &&
         profileSaved &&
         pairStatusLoaded &&
         !pairStatusError &&
@@ -166,7 +306,16 @@ fun PhoneLoginScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
+            .then(
+                if (!loggedIn) {
+                    Modifier.paint(
+                        painterResource(R.drawable.love_two_login_bg),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Modifier.background(Background)
+                }
+            )
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -237,6 +386,30 @@ fun PhoneLoginScreen() {
                     )
                 )
 
+                OutlinedTextField(
+                    value = profilePhone,
+                    onValueChange = {
+                        profilePhone = it.filter { c -> c.isDigit() || c == '+' }.take(13)
+                        profileSaved = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("رقم هاتفك اليمني") },
+                    placeholder = { Text("+9677XXXXXXXX") },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Phone
+                    ),
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = White,
+                        unfocusedTextColor = White,
+                        focusedBorderColor = Pink,
+                        unfocusedBorderColor = Muted,
+                        focusedLabelColor = Pink,
+                        unfocusedLabelColor = Muted,
+                        cursorColor = Pink
+                    )
+                )
+
                 Spacer(Modifier.height(16.dp))
 
                 Button(
@@ -253,6 +426,7 @@ fun PhoneLoginScreen() {
                             profileManager.saveProfile(
                                 uid = uid,
                                 displayName = cleanName,
+                                phoneNumber = profilePhone,
                                 onSuccess = {
                                     profileSaving = false
                                     profileSaved = true
@@ -282,7 +456,7 @@ fun PhoneLoginScreen() {
                         )
                     } else {
                         Text(
-                            if (profileSaved) "تحديث الاسم" else "حفظ الاسم",
+                            if (profileSaved) "تحديث بياناتي" else "حفظ بياناتي",
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -382,7 +556,7 @@ fun PhoneLoginScreen() {
 
         } else {
             Text(
-                if (codeSent) "أدخل رمز التحقق" else "تسجيل الدخول برقم الهاتف",
+                if (isCreatingAccount) "إنشاء حساب جديد" else "تسجيل الدخول",
                 color = White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
@@ -390,93 +564,112 @@ fun PhoneLoginScreen() {
 
             Spacer(Modifier.height(18.dp))
 
-            if (!codeSent) {
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("رقم الهاتف مع مفتاح الدولة") },
-                    placeholder = { Text("+9677XXXXXXXX") },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Phone
-                    ),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = White,
-                        unfocusedTextColor = White,
-                        focusedBorderColor = Pink,
-                        unfocusedBorderColor = Muted,
-                        focusedLabelColor = Pink,
-                        unfocusedLabelColor = Muted,
-                        cursorColor = Pink
-                    )
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it.trim() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("البريد الإلكتروني") },
+                placeholder = { Text("example@email.com") },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email
+                ),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White,
+                    unfocusedTextColor = White,
+                    focusedBorderColor = Pink,
+                    unfocusedBorderColor = Muted,
+                    focusedLabelColor = Pink,
+                    unfocusedLabelColor = Muted,
+                    cursorColor = Pink
                 )
-            } else {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.filter(Char::isDigit).take(6) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("رمز SMS") },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number
-                    ),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = White,
-                        unfocusedTextColor = White,
-                        focusedBorderColor = Pink,
-                        unfocusedBorderColor = Muted,
-                        focusedLabelColor = Pink,
-                        unfocusedLabelColor = Muted,
-                        cursorColor = Pink
-                    )
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("كلمة المرور") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password
+                ),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White,
+                    unfocusedTextColor = White,
+                    focusedBorderColor = Pink,
+                    unfocusedBorderColor = Muted,
+                    focusedLabelColor = Pink,
+                    unfocusedLabelColor = Muted,
+                    cursorColor = Pink
                 )
-            }
+            )
 
             Spacer(Modifier.height(18.dp))
 
             Button(
                 onClick = {
                     message = ""
-                    loading = true
+                    val cleanEmail = email.trim()
 
-                    if (!codeSent) {
-                        if (!phone.startsWith("+") || phone.length < 8) {
-                            message = "أدخل الرقم بصيغة دولية صحيحة مثل +9677XXXXXXXX"
-                            loading = false
-                        } else {
-                            authManager.sendCode(
-                                phoneNumber = phone.trim(),
-                                onCodeSent = {
-                                    codeSent = true
-                                    loading = false
-                                    message = "تم إرسال الرمز. تحقق من رسائلك."
-                                },
-                                onVerified = {
-                                    loggedIn = true
-                                    loading = false
-                                },
-                                onError = {
-                                    message = it
-                                    loading = false
-                                }
-                            )
-                        }
+                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                        message = "أدخل بريداً إلكترونياً صحيحاً"
+                    } else if (password.length < 6) {
+                        message = "كلمة المرور يجب أن تكون 6 أحرف على الأقل"
                     } else {
-                        if (code.length < 6) {
-                            message = "أدخل رمز التحقق المكوّن من 6 أرقام"
+                        loading = true
+
+                        val onError: (String) -> Unit = {
+                            message = it
                             loading = false
-                        } else {
-                            authManager.verifyCode(
-                                code = code,
+                        }
+
+                        if (isCreatingAccount) {
+                            authManager.createAccount(
+                                email = cleanEmail,
+                                password = password,
                                 onSuccess = {
                                     loggedIn = true
-                                    loading = false
+                                    emailVerified = false
+                                    authManager.sendVerificationEmail(
+                                        onSuccess = {
+                                            loading = false
+                                            message = "أنشأنا حسابك وأرسلنا رسالة تأكيد إلى بريدك ❤️"
+                                        },
+                                        onError = {
+                                            loading = false
+                                            message = "تم إنشاء الحساب، لكن تعذر إرسال رسالة التأكيد. يمكنك إعادة إرسالها من الشاشة التالية."
+                                        }
+                                    )
                                 },
-                                onError = {
-                                    message = it
-                                    loading = false
-                                }
+                                onError = onError
+                            )
+                        } else {
+                            authManager.signIn(
+                                email = cleanEmail,
+                                password = password,
+                                onSuccess = {
+                                    authManager.reloadUser(
+                                        onSuccess = { verified ->
+                                            emailVerified = verified
+                                            loggedIn = true
+                                            loading = false
+                                            message = if (verified) {
+                                                "تم تسجيل الدخول بنجاح ❤️"
+                                            } else {
+                                                "يرجى تأكيد بريدك الإلكتروني للمتابعة."
+                                            }
+                                        },
+                                        onError = {
+                                            loading = false
+                                            message = it
+                                        }
+                                    )
+                                },
+                                onError = onError
                             )
                         }
                     }
@@ -498,20 +691,22 @@ fun PhoneLoginScreen() {
                     )
                 } else {
                     Text(
-                        if (codeSent) "تأكيد الرمز" else "إرسال رمز التحقق",
+                        if (isCreatingAccount) "إنشاء الحساب ❤️" else "دخول ❤️",
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
 
-            if (codeSent) {
-                TextButton(onClick = {
-                    codeSent = false
-                    code = ""
+            TextButton(
+                onClick = {
+                    isCreatingAccount = !isCreatingAccount
                     message = ""
-                }) {
-                    Text("تغيير رقم الهاتف", color = Pink)
                 }
+            ) {
+                Text(
+                    if (isCreatingAccount) "لديك حساب؟ سجّل الدخول" else "ليس لديك حساب؟ أنشئ حساباً",
+                    color = Pink
+                )
             }
 
             if (message.isNotBlank()) {

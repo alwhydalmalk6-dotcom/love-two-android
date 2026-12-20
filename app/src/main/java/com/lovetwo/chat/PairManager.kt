@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import java.util.Locale
 
 data class PartnerProfile(
     val uid: String,
@@ -30,10 +31,15 @@ class PairManager {
             return
         }
 
-        val phone = user.phoneNumber
+        if (!user.isEmailVerified) {
+            onError("يجب تأكيد بريدك الإلكتروني أولاً")
+            return
+        }
 
-        if (phone.isNullOrBlank()) {
-            onError("تعذر التحقق من رقم هاتفك")
+        val userEmail = user.email?.trim()?.lowercase(Locale.ROOT)
+
+        if (userEmail.isNullOrBlank()) {
+            onError("تعذر تحديد بريدك الإلكتروني")
             return
         }
 
@@ -65,8 +71,12 @@ class PairManager {
                 throw IllegalStateException("الدعوة استُخدمت أو انتهت")
             }
 
-            if (invite.getString("recipientPhone") != phone) {
-                throw IllegalStateException("الدعوة ليست مخصصة لرقم هاتفك")
+            val recipientEmail = invite.getString("recipientEmail")
+                ?.trim()
+                ?.lowercase(Locale.ROOT)
+
+            if (recipientEmail != userEmail) {
+                throw IllegalStateException("الدعوة ليست مخصصة لبريدك الإلكتروني")
             }
 
             val creatorId = invite.getString("createdBy")
@@ -88,6 +98,15 @@ class PairManager {
             }
 
             val creatorRef = db.collection("users").document(creatorId)
+            val creatorProfile = transaction.get(creatorRef)
+
+            if (!creatorProfile.exists()) {
+                throw IllegalStateException("حساب صاحب الدعوة غير موجود")
+            }
+
+            if (creatorProfile.getString("pairId") != null) {
+                throw IllegalStateException("صاحب الدعوة مرتبط بالفعل بشخص آخر")
+            }
 
             transaction.set(
                 pairRef,
@@ -170,6 +189,5 @@ class PairManager {
                 onError(it.localizedMessage ?: "تعذر تحميل بيانات الارتباط")
             }
     }
-
 
 }
