@@ -317,7 +317,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                 Icon(
                     Icons.Default.ArrowBack,
                     contentDescription = "رجوع",
-                    tint = Pink
+                    tint = White
                 )
             }
 
