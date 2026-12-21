@@ -6,14 +6,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
@@ -28,7 +24,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.paint
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -36,11 +31,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF100B12)
-private val Pink = Color(0xFFF28AB2)
-private val White = Color(0xFFFFF5FA)
-private val Muted = Color(0xFFB9AAB5)
-private val Panel = Color(0xFF1A111C)
+private val Background = Color(0xFF202020)
+private val Accent = Color(0xFFFFFFFF) // لون التمييز أبيض
+private val White = Color(0xFFFFFFFF)
+private val Muted = Color(0xFFBDBDBD)
+private val Panel = Color(0xFF303030)
 
 @Composable
 private fun PulsingHeart(size: Int = 58) {
@@ -120,7 +115,21 @@ class MainActivity : ComponentActivity() {
         readInviteLink(intent)
 
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFFFFFFFF),
+                    onPrimary = Color(0xFF111111),
+                    secondary = Color(0xFFBDBDBD),
+                    onSecondary = Color(0xFF111111),
+                    background = Color(0xFF202020),
+                    onBackground = Color(0xFFFFFFFF),
+                    surface = Color(0xFF303030),
+                    onSurface = Color(0xFFFFFFFF),
+                    surfaceVariant = Color(0xFF424242),
+                    onSurfaceVariant = Color(0xFFBDBDBD),
+                    outline = Color(0xFF757575)
+                )
+            ) {
                 EmailLoginScreen(incomingInviteToken.value)
             }
         }
@@ -143,7 +152,6 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
     var password by remember { mutableStateOf("") }
     var isCreatingAccount by remember { mutableStateOf(false) }
 
-    var profilePhone by remember { mutableStateOf("+967") }
     var loggedIn by remember {
         mutableStateOf(authManager.currentUserId() != null)
     }
@@ -156,7 +164,6 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
     var profileName by remember { mutableStateOf("") }
     var profileLoaded by remember { mutableStateOf(false) }
     var profileNameLoaded by remember { mutableStateOf(false) }
-    var profilePhoneLoaded by remember { mutableStateOf(false) }
     var profileSaving by remember { mutableStateOf(false) }
     var profileSaved by remember { mutableStateOf(false) }
     var inviteToken by remember { mutableStateOf("") }
@@ -175,46 +182,51 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
     val pairManager = remember { PairManager() }
 
     val uid = authManager.currentUserId()
+    val isOwner = authManager.currentUserEmail()?.equals(LOVE_TWO_OWNER_EMAIL, ignoreCase = true) == true
+    var showOwnerDashboard by remember { mutableStateOf(false) }
+    var verificationMessage by remember { mutableStateOf("") }
+    var requestingVerification by remember { mutableStateOf(false) }
+    val verificationManager = remember { VerificationManager() }
+    val inviteManager = remember { InviteManager() }
+    var joinRequests by remember { mutableStateOf<List<JoinRequest>>(emptyList()) }
+    var approvingInviteId by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(loggedIn, emailVerified, uid, pairId) {
+        if (loggedIn && emailVerified && uid != null && pairId == null) {
+            val registration = inviteManager.listenJoinRequests(
+                creatorUid = uid,
+                onResult = { joinRequests = it },
+                onError = { message = it }
+            )
+            onDispose { registration.remove() }
+        } else {
+            joinRequests = emptyList()
+            onDispose { }
+        }
+    }
+
+    if (showOwnerDashboard && isOwner && emailVerified) {
+        OwnerDashboard(onBack = { showOwnerDashboard = false })
+        return
+    }
 
     LaunchedEffect(loggedIn, emailVerified, uid) {
         if (loggedIn && emailVerified && uid != null) {
             profileLoaded = false
             profileNameLoaded = false
-            profilePhoneLoaded = false
 
             profileManager.loadProfile(
                 uid = uid,
                 onResult = { name ->
                     profileName = name ?: ""
                     profileNameLoaded = true
-                    if (profilePhoneLoaded) {
-                        profileLoaded = true
-                        profileSaved = profileName.isNotBlank() &&
-                            profilePhone.isNotBlank()
-                    }
+                    profileLoaded = true
+                    profileSaved = !profileName.isBlank()
                 },
                 onError = {
                     message = it
                     profileNameLoaded = true
-                    if (profilePhoneLoaded) profileLoaded = true
-                }
-            )
-
-            profileManager.loadPhoneNumber(
-                uid = uid,
-                onResult = { savedPhone ->
-                    profilePhone = savedPhone ?: ""
-                    profilePhoneLoaded = true
-                    if (profileNameLoaded) {
-                        profileLoaded = true
-                        profileSaved = profileName.isNotBlank() &&
-                            profilePhone.isNotBlank()
-                    }
-                },
-                onError = {
-                    message = it
-                    profilePhoneLoaded = true
-                    if (profileNameLoaded) profileLoaded = true
+                    profileLoaded = true
                 }
             )
         }
@@ -381,14 +393,14 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
 
             if (loading) {
                 Spacer(Modifier.height(16.dp))
-                CircularProgressIndicator(color = Pink)
+                CircularProgressIndicator(color = Accent)
             }
 
             if (message.isNotBlank()) {
                 Spacer(Modifier.height(16.dp))
                 Text(
                     message,
-                    color = Pink,
+                    color = Accent,
                     textAlign = TextAlign.Center
                 )
             }
@@ -407,7 +419,9 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
     ) {
         ChatScreen(
             pairId = activePairId,
-            currentUserId = uid
+            currentUserId = uid,
+            isOwner = isOwner,
+            onOpenOwnerDashboard = { showOwnerDashboard = true }
         )
         return
     }
@@ -415,28 +429,12 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(
-                if (!loggedIn) {
-                    Modifier.paint(
-                        painterResource(R.drawable.love_two_login_bg),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Modifier.background(Background)
-                }
-            )
+            .background(Background)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Image(
-            painter = painterResource(R.drawable.love_two_login),
-            contentDescription = "LOVE TWO - AS",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(230.dp)
-        )
+        PulsingHeart(size = 68)
 
         Spacer(Modifier.height(14.dp))
 
@@ -458,7 +456,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
         if (loggedIn) {
             Text(
                 "مرحبًا بك في LOVE TWO ❤️",
-                color = Pink,
+                color = Accent,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -474,7 +472,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
             Spacer(Modifier.height(20.dp))
 
             if (!profileLoaded) {
-                CircularProgressIndicator(color = Pink)
+                CircularProgressIndicator(color = Accent)
             } else {
                 OutlinedTextField(
                     value = profileName,
@@ -490,35 +488,11 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = White,
                         unfocusedTextColor = White,
-                        focusedBorderColor = Pink,
+                        focusedBorderColor = Accent,
                         unfocusedBorderColor = Muted,
-                        focusedLabelColor = Pink,
+                        focusedLabelColor = Accent,
                         unfocusedLabelColor = Muted,
-                        cursorColor = Pink
-                    )
-                )
-
-                OutlinedTextField(
-                    value = profilePhone,
-                    onValueChange = {
-                        profilePhone = it.filter { c -> c.isDigit() || c == '+' }.take(13)
-                        profileSaved = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("رقم هاتفك اليمني") },
-                    placeholder = { Text("+9677XXXXXXXX") },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Phone
-                    ),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = White,
-                        unfocusedTextColor = White,
-                        focusedBorderColor = Pink,
-                        unfocusedBorderColor = Muted,
-                        focusedLabelColor = Pink,
-                        unfocusedLabelColor = Muted,
-                        cursorColor = Pink
+                        cursorColor = Accent
                     )
                 )
 
@@ -538,7 +512,6 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                             profileManager.saveProfile(
                                 uid = uid,
                                 displayName = cleanName,
-                                phoneNumber = profilePhone,
                                 onSuccess = {
                                     profileSaving = false
                                     profileSaved = true
@@ -556,7 +529,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                         .fillMaxWidth()
                         .height(52.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Pink,
+                        containerColor = Accent,
                         contentColor = Background
                     ),
                     shape = RoundedCornerShape(16.dp)
@@ -578,68 +551,122 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         "اسمك المحفوظ: $profileName",
-                        color = Pink,
+                        color = Accent,
                         textAlign = TextAlign.Center
                     )
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
+
+            if (isOwner) {
+                OutlinedButton(
+                    onClick = { showOwnerDashboard = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("لوحة تحكم المالك 🔐", color = Accent)
+                }
+            } else if (profileSaved) {
+                OutlinedButton(
+                    enabled = !requestingVerification,
+                    onClick = {
+                        requestingVerification = true
+                        verificationManager.requestVerification(
+                            onSuccess = {
+                                requestingVerification = false
+                                verificationMessage = "تم إرسال طلب التوثيق إلى المالك ❤️"
+                            },
+                            onError = {
+                                requestingVerification = false
+                                verificationMessage = it
+                            }
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (requestingVerification) "جارٍ إرسال الطلب..." else "طلب التوثيق الأزرق")
+                }
+            }
+
+            if (verificationMessage.isNotBlank()) {
+                Text(verificationMessage, color = Accent, textAlign = TextAlign.Center)
+            }
+
+            Spacer(Modifier.height(12.dp))
 
             if (profileSaved && pairStatusLoaded && !pairStatusError) {
                 if (pairId != null) {
                     Text(
                         "أصبحتما مرتبطين في LOVE TWO ❤️",
-                        color = Pink,
+                        color = Accent,
                         textAlign = TextAlign.Center
                     )
                 } else {
-                    Text(
-                        "لديك رمز دعوة؟ أدخله هنا للارتباط بالشخص الذي دعاك.",
-                        color = White,
-                        textAlign = TextAlign.Center
-                    )
+                    if (inviteToken.isNotBlank()) {
+                        Text(
+                            "وصلتك دعوة للانضمام إلى LOVE TWO. أرسل طلبك لصاحب الدعوة، ولن يتم الربط إلا بعد موافقته.",
+                            color = White,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                acceptingInvite = true
+                                message = ""
+                                pairManager.requestJoinInvite(
+                                    inviteToken = inviteToken,
+                                    onSuccess = {
+                                        inviteToken = ""
+                                        acceptingInvite = false
+                                        message = "تم إرسال طلب الانضمام. انتظر موافقة صاحب الدعوة."
+                                    },
+                                    onError = { error ->
+                                        acceptingInvite = false
+                                        message = error
+                                    }
+                                )
+                            },
+                            enabled = !acceptingInvite,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (acceptingInvite) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else Text("طلب الانضمام")
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
 
-                    Spacer(Modifier.height(10.dp))
-
-                    OutlinedTextField(
-                        value = inviteToken,
-                        onValueChange = { inviteToken = it.trim().take(50) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("رمز الدعوة") },
-                        singleLine = true
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-
-                    Button(
-                        onClick = {
-                            acceptingInvite = true
-                            message = ""
-                            pairManager.acceptInvite(
-                                inviteToken = inviteToken,
-                                onSuccess = { newPairId ->
-                                    pairId = newPairId
-                                    inviteToken = ""
-                                    acceptingInvite = false
-                                    message = "تم قبول الدعوة وأصبحتم مرتبطين ❤️"
-                                },
-                                onError = { error ->
-                                    acceptingInvite = false
-                                    message = error
+                    if (joinRequests.isNotEmpty()) {
+                        Text("طلبات الانضمام إلى دعوتك", color = White, fontWeight = FontWeight.Bold)
+                        joinRequests.forEach { request ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                colors = CardDefaults.cardColors(containerColor = Panel)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Text(request.requesterName, color = White, fontWeight = FontWeight.Bold)
+                                    Text("يريد الانضمام إلى محادثتك الخاصة.", color = Muted)
+                                    Button(
+                                        enabled = approvingInviteId == null,
+                                        onClick = {
+                                            approvingInviteId = request.inviteId
+                                            pairManager.approveJoinRequest(
+                                                inviteId = request.inviteId,
+                                                onSuccess = {
+                                                    approvingInviteId = null
+                                                    message = "تمت الموافقة وإنشاء المحادثة الخاصة."
+                                                },
+                                                onError = {
+                                                    approvingInviteId = null
+                                                    message = it
+                                                }
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    ) {
+                                        Text(if (approvingInviteId == request.inviteId) "جارٍ الربط..." else "موافقة وربط الحسابين")
+                                    }
                                 }
-                            )
-                        },
-                        enabled = !acceptingInvite && inviteToken.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (acceptingInvite) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text("قبول الدعوة ❤️")
+                            }
                         }
                     }
 
@@ -648,19 +675,19 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
             } else if (profileSaved && pairStatusError) {
                 Text(
                     "تعذر التحقق من حالة الارتباط. تحقق من اتصال الإنترنت ثم أعد فتح التطبيق.",
-                    color = Pink,
+                    color = Accent,
                     textAlign = TextAlign.Center,
                     fontSize = 13.sp
                 )
             } else if (profileSaved) {
-                CircularProgressIndicator(color = Pink)
+                CircularProgressIndicator(color = Accent)
             }
 
             if (message.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     message,
-                    color = Pink,
+                    color = Accent,
                     textAlign = TextAlign.Center,
                     fontSize = 13.sp
                 )
@@ -689,11 +716,11 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = White,
                     unfocusedTextColor = White,
-                    focusedBorderColor = Pink,
+                    focusedBorderColor = Accent,
                     unfocusedBorderColor = Muted,
-                    focusedLabelColor = Pink,
+                    focusedLabelColor = Accent,
                     unfocusedLabelColor = Muted,
-                    cursorColor = Pink
+                    cursorColor = Accent
                 )
             )
 
@@ -712,15 +739,39 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = White,
                     unfocusedTextColor = White,
-                    focusedBorderColor = Pink,
+                    focusedBorderColor = Accent,
                     unfocusedBorderColor = Muted,
-                    focusedLabelColor = Pink,
+                    focusedLabelColor = Accent,
                     unfocusedLabelColor = Muted,
-                    cursorColor = Pink
+                    cursorColor = Accent
                 )
             )
 
-            Spacer(Modifier.height(18.dp))
+            TextButton(
+                onClick = {
+                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
+                        message = "أدخل بريدك الإلكتروني أولاً لاستعادة كلمة المرور"
+                    } else {
+                        loading = true
+                        authManager.sendPasswordReset(
+                            email = email,
+                            onSuccess = {
+                                loading = false
+                                message = "أرسلنا رابط استعادة كلمة المرور إلى بريدك ❤️"
+                            },
+                            onError = {
+                                loading = false
+                                message = it
+                            }
+                        )
+                    }
+                },
+                enabled = !loading && !isCreatingAccount
+            ) {
+                Text("نسيت كلمة المرور؟", color = Accent)
+            }
+
+            Spacer(Modifier.height(8.dp))
 
             Button(
                 onClick = {
@@ -791,7 +842,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                     .fillMaxWidth()
                     .height(52.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Pink,
+                    containerColor = Accent,
                     contentColor = Background
                 ),
                 shape = RoundedCornerShape(16.dp)
@@ -817,7 +868,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
             ) {
                 Text(
                     if (isCreatingAccount) "لديك حساب؟ سجّل الدخول" else "ليس لديك حساب؟ أنشئ حساباً",
-                    color = Pink
+                    color = Accent
                 )
             }
 
@@ -825,7 +876,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     message,
-                    color = Pink,
+                    color = Accent,
                     textAlign = TextAlign.Center,
                     fontSize = 13.sp
                 )

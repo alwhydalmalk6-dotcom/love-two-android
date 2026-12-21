@@ -1,9 +1,7 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
     function signedIn() {
       return request.auth != null;
     }
@@ -19,12 +17,12 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
 
-    function userPath(uid) {
-      return /databases/$(database)/documents/users/$(uid);
+    function isOwner() {
+      return verifiedEmail() && authEmail() == 'alwhydalmalk6@gmail.com';
     }
 
-    function phoneNumber() {
-      return get(userPath(request.auth.uid)).data.get('phoneNumber', '');
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
     }
 
     function invitePath(id) {
@@ -42,235 +40,217 @@ service cloud.firestore {
       let inviteAfter = getAfter(invitePath(pair.inviteId)).data;
 
       return resource.data.get('pairId', null) == null
-        && pair.status == 'active'
-        && pair.members == [invite.createdBy, request.auth.uid]
-        && userId in pair.members
-        && invite.createdBy != request.auth.uid
-        && invite.status == 'pending'
-        && invite.expiresAt > request.time
         && verifiedEmail()
-        && invite.recipientEmail == authEmail()
+        && request.auth.uid == invite.createdBy
+        && invite.status == 'pending'
+        && invite.requestStatus == 'waiting_creator'
+        && invite.expiresAt > request.time
+        && pair.status == 'active'
+        && pair.members == [invite.createdBy, invite.requestUid]
+        && userId in pair.members
         && inviteAfter.status == 'accepted'
-        && inviteAfter.acceptedBy == request.auth.uid
+        && inviteAfter.requestStatus == 'approved'
+        && inviteAfter.acceptedBy == invite.requestUid
         && inviteAfter.pairId == pairId
         && getAfter(userPath(invite.createdBy)).data.pairId == pairId
-        && getAfter(userPath(request.auth.uid)).data.pairId == pairId;
+        && getAfter(userPath(invite.requestUid)).data.pairId == pairId;
     }
 
     match /users/{userId} {
-      allow get: if signedIn()
-        && (
-          request.auth.uid == userId
-          ||
-          (
-            resource.data.get('pairId', null) != null
-            && get(userPath(request.auth.uid)).data.get('pairId', null)
-                 == resource.data.pairId
-            && get(pairPath(resource.data.pairId)).data.status == 'active'
-            && request.auth.uid in get(pairPath(resource.data.pairId)).data.members
-            && userId in get(pairPath(resource.data.pairId)).data.members
-          )
-        );
-
+      allow get: if signedIn() && (
+        request.auth.uid == userId
+        || isOwner()
+        || (
+          resource.data.get('pairId', null) != null
+          && get(userPath(request.auth.uid)).data.get('pairId', null) == resource.data.pairId
+          && get(pairPath(resource.data.pairId)).data.status == 'active'
+          && request.auth.uid in get(pairPath(resource.data.pairId)).data.members
+          && userId in get(pairPath(resource.data.pairId)).data.members
+        )
+      );
       allow list: if false;
 
-      allow create: if signedIn()
+      allow create: if verifiedEmail()
         && request.auth.uid == userId
-        && request.resource.data.keys().hasAll([
-          'displayName', 'phoneNumber', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'displayName', 'phoneNumber', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.phoneNumber is string
-        && request.resource.data.phoneNumber.matches('^\\+9677[0-9]{8}$')
+        && request.resource.data.keys().hasAll(['displayName', 'email', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'createdAt', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
-        && request.resource.data.displayName.size() <= 30
+        && request.resource.data.displayName.size() <= 10
+        && request.resource.data.email == authEmail()
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if signedIn()
-        && (
-          (
-            request.auth.uid == userId
-            && request.resource.data.diff(resource.data)
-                 .affectedKeys().hasOnly([
-                   'displayName', 'updatedAt', 'phoneNumber'
-                 ])
-            && (
-              !request.resource.data.diff(resource.data)
-                .affectedKeys().hasAny(['phoneNumber'])
-              ||
-              (
-                request.resource.data.phoneNumber is string
-                && request.resource.data.phoneNumber.matches('^\\+9677[0-9]{8}$')
-              )
-            )
-            && request.resource.data.displayName is string
-            && request.resource.data.displayName.size() >= 2
-            && request.resource.data.displayName.size() <= 30
-            && request.resource.data.updatedAt == request.time
-          )
-          ||
-          (
-            request.resource.data.diff(resource.data)
-              .affectedKeys().hasAll(['pairId'])
-            && request.resource.data.diff(resource.data)
-              .affectedKeys().hasOnly(['pairId'])
-            && request.resource.data.pairId is string
-            && validPairLink(userId)
-          )
-        );
+      allow update: if signedIn() && (
+        (
+          request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'updatedAt'])
+          && request.resource.data.email == authEmail()
+          && !request.resource.data.keys().hasAny(['phoneNumber'])
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() >= 2
+          && request.resource.data.displayName.size() <= 10
+          && request.resource.data.updatedAt == request.time
+        )
+        ||
+        (
+          isOwner()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isVerified', 'updatedAt'])
+          && request.resource.data.isVerified is bool
+          && request.resource.data.updatedAt == request.time
+        )
+        ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasAll(['pairId'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pairId'])
+          && request.resource.data.pairId is string
+          && validPairLink(userId)
+        )
+      );
+      allow delete: if false;
+    }
 
+    match /verificationRequests/{requestId} {
+      allow create: if verifiedEmail()
+        && request.auth.uid == requestId
+        && request.resource.data.keys().hasAll(['uid', 'email', 'displayName', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'status', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == authEmail()
+        && request.resource.data.displayName is string
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow get: if signedIn() && (request.auth.uid == requestId || isOwner());
+      allow list: if isOwner();
+      allow update: if (
+          isOwner()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt'])
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.reviewedAt == request.time
+        ) || (
+          verifiedEmail()
+          && request.auth.uid == requestId
+          && resource.data.status == 'rejected'
+          && request.resource.data.keys().hasAll(['uid', 'email', 'displayName', 'status', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'status', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.email == authEmail()
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time
+        );
       allow delete: if false;
     }
 
     match /invites/{inviteId} {
       allow create: if verifiedEmail()
-        && request.resource.data.keys().hasAll([
-          'createdBy', 'recipientEmail', 'recipientPhone',
-          'status', 'createdAt', 'expiresAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'createdBy', 'recipientEmail', 'recipientPhone',
-          'status', 'createdAt', 'expiresAt'
-        ])
+        && request.resource.data.keys().hasAll(['createdBy', 'status', 'createdAt', 'expiresAt'])
+        && request.resource.data.keys().hasOnly(['createdBy', 'status', 'createdAt', 'expiresAt'])
         && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.recipientEmail is string
-        && request.resource.data.recipientEmail == request.resource.data.recipientEmail.lower()
-        && request.resource.data.recipientEmail != authEmail()
-        && request.resource.data.recipientPhone is string
-        && request.resource.data.recipientPhone.matches('^\\+9677[0-9]{8}$')
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt > request.time
-        && request.resource.data.expiresAt
-             <= request.time + duration.value(7, 'd')
+        && request.resource.data.expiresAt <= request.time + duration.value(7, 'd')
         && get(userPath(request.auth.uid)).data.get('pairId', null) == null;
 
-      allow get: if signedIn()
-        && (
-          resource.data.createdBy == request.auth.uid
-          || (
-            verifiedEmail()
-            && resource.data.recipientEmail == authEmail()
+      allow get: if signedIn() && (
+        resource.data.createdBy == request.auth.uid
+        || (verifiedEmail() && resource.data.status == 'pending' && resource.data.expiresAt > request.time)
+      );
+      allow list: if signedIn() && resource.data.createdBy == request.auth.uid;
+
+      allow update: if verifiedEmail() && resource.data.status == 'pending'
+        && resource.data.expiresAt > request.time && (
+          (
+            request.auth.uid != resource.data.createdBy
+            && get(userPath(request.auth.uid)).data.get('pairId', null) == null
+            && !resource.data.keys().hasAny(['requestUid'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requestUid', 'requestDisplayName', 'requestStatus', 'requestAt'])
+            && request.resource.data.requestUid == request.auth.uid
+            && request.resource.data.requestDisplayName == get(userPath(request.auth.uid)).data.displayName
+            && request.resource.data.requestStatus == 'waiting_creator'
+            && request.resource.data.requestAt == request.time
+          )
+          ||
+          (
+            request.auth.uid == resource.data.createdBy
+            && resource.data.requestStatus == 'waiting_creator'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedBy', 'pairId', 'acceptedAt', 'requestStatus'])
+            && request.resource.data.status == 'accepted'
+            && request.resource.data.acceptedBy == resource.data.requestUid
+            && request.resource.data.acceptedAt == request.time
+            && request.resource.data.requestStatus == 'approved'
+            && request.resource.data.pairId is string
+            && getAfter(pairPath(request.resource.data.pairId)).data.inviteId == inviteId
+            && getAfter(pairPath(request.resource.data.pairId)).data.status == 'active'
+            && getAfter(pairPath(request.resource.data.pairId)).data.members == [resource.data.createdBy, resource.data.requestUid]
+            && getAfter(userPath(resource.data.createdBy)).data.pairId == request.resource.data.pairId
+            && getAfter(userPath(resource.data.requestUid)).data.pairId == request.resource.data.pairId
           )
         );
-
-      allow list: if false;
-
-      allow update: if verifiedEmail()
-        && resource.data.status == 'pending'
-        && resource.data.expiresAt > request.time
-        && resource.data.recipientEmail == authEmail()
-        && request.resource.data.diff(resource.data)
-             .affectedKeys().hasAll([
-               'status', 'acceptedBy', 'pairId', 'acceptedAt'
-             ])
-        && request.resource.data.diff(resource.data)
-             .affectedKeys().hasOnly([
-               'status', 'acceptedBy', 'pairId', 'acceptedAt'
-             ])
-        && request.resource.data.status == 'accepted'
-        && request.resource.data.acceptedBy == request.auth.uid
-        && request.resource.data.acceptedAt == request.time
-        && request.resource.data.pairId is string
-        && getAfter(pairPath(request.resource.data.pairId)).data.inviteId == inviteId
-        && getAfter(pairPath(request.resource.data.pairId)).data.status == 'active'
-        && getAfter(pairPath(request.resource.data.pairId)).data.members
-             == [resource.data.createdBy, request.auth.uid]
-        && getAfter(userPath(request.auth.uid)).data.pairId
-             == request.resource.data.pairId
-        && getAfter(userPath(resource.data.createdBy)).data.pairId
-             == request.resource.data.pairId;
-
       allow delete: if false;
     }
 
     match /pairs/{pairId} {
       allow create: if verifiedEmail()
-        && request.resource.data.keys().hasAll([
-          'members', 'status', 'inviteId', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'members', 'status', 'inviteId', 'createdAt'
-        ])
+        && request.resource.data.keys().hasAll(['members', 'status', 'inviteId', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['members', 'status', 'inviteId', 'createdAt'])
         && request.resource.data.members is list
         && request.resource.data.members.size() == 2
         && request.resource.data.status == 'active'
         && request.resource.data.inviteId is string
         && request.resource.data.createdAt == request.time
+        && get(invitePath(request.resource.data.inviteId)).data.createdBy == request.auth.uid
         && get(invitePath(request.resource.data.inviteId)).data.status == 'pending'
+        && get(invitePath(request.resource.data.inviteId)).data.requestStatus == 'waiting_creator'
         && get(invitePath(request.resource.data.inviteId)).data.expiresAt > request.time
-        && get(invitePath(request.resource.data.inviteId)).data.createdBy != request.auth.uid
-        && request.resource.data.members == [
-          get(invitePath(request.resource.data.inviteId)).data.createdBy,
-          request.auth.uid
-        ]
-        && get(invitePath(request.resource.data.inviteId)).data.recipientEmail == authEmail()
+        && request.resource.data.members == [request.auth.uid, get(invitePath(request.resource.data.inviteId)).data.requestUid]
         && get(userPath(request.auth.uid)).data.get('pairId', null) == null
-        && get(userPath(get(invitePath(request.resource.data.inviteId)).data.createdBy))
-             .data.get('pairId', null) == null
+        && get(userPath(get(invitePath(request.resource.data.inviteId)).data.requestUid)).data.get('pairId', null) == null
         && getAfter(invitePath(request.resource.data.inviteId)).data.status == 'accepted'
-        && getAfter(invitePath(request.resource.data.inviteId)).data.acceptedBy == request.auth.uid
+        && getAfter(invitePath(request.resource.data.inviteId)).data.requestStatus == 'approved'
+        && getAfter(invitePath(request.resource.data.inviteId)).data.acceptedBy == get(invitePath(request.resource.data.inviteId)).data.requestUid
         && getAfter(invitePath(request.resource.data.inviteId)).data.pairId == pairId
         && getAfter(userPath(request.auth.uid)).data.pairId == pairId
-        && getAfter(userPath(get(invitePath(request.resource.data.inviteId)).data.createdBy))
-             .data.pairId == pairId;
-
-      allow get: if signedIn()
-        && request.auth.uid in resource.data.members;
-
+        && getAfter(userPath(get(invitePath(request.resource.data.inviteId)).data.requestUid)).data.pairId == pairId;
+      allow get: if signedIn() && request.auth.uid in resource.data.members;
       allow list, update, delete: if false;
     }
-
 
     match /pairs/{pairId}/messages/{messageId} {
       allow get, list: if signedIn()
         && get(pairPath(pairId)).data.status == 'active'
         && request.auth.uid in get(pairPath(pairId)).data.members;
-
       allow create: if signedIn()
         && get(pairPath(pairId)).data.status == 'active'
         && request.auth.uid in get(pairPath(pairId)).data.members
-        && request.resource.data.keys().hasAll([
-          'senderId', 'text', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'senderId', 'text', 'createdAt'
-        ])
+        && request.resource.data.keys().hasAll(['senderId', 'text', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 4000
         && request.resource.data.createdAt == request.time;
-
       allow update, delete: if false;
     }
 
     match /presence/{userId} {
       allow get: if signedIn() && (
         request.auth.uid == userId
-        ||
-        (
+        || (
           get(userPath(userId)).data.get('pairId', null) != null
-          && get(userPath(request.auth.uid)).data.get('pairId', null)
-               == get(userPath(userId)).data.pairId
+          && get(userPath(request.auth.uid)).data.get('pairId', null) == get(userPath(userId)).data.pairId
           && get(pairPath(get(userPath(userId)).data.pairId)).data.status == 'active'
           && request.auth.uid in get(pairPath(get(userPath(userId)).data.pairId)).data.members
           && userId in get(pairPath(get(userPath(userId)).data.pairId)).data.members
         )
       );
-
       allow create: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.keys().hasOnly(['online', 'updatedAt'])
         && request.resource.data.keys().hasAll(['online', 'updatedAt'])
         && request.resource.data.online == true
         && request.resource.data.updatedAt == request.time;
-
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.keys().hasOnly(['online', 'updatedAt', 'lastSeen'])
@@ -278,16 +258,9 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && (
           !request.resource.data.keys().hasAny(['lastSeen'])
-          || (
-            request.resource.data.online == false
-            && request.resource.data.lastSeen == request.time
-          )
-          || (
-            resource.data.keys().hasAny(['lastSeen'])
-            && request.resource.data.lastSeen == resource.data.lastSeen
-          )
+          || request.resource.data.online == false && request.resource.data.lastSeen == request.time
+          || resource.data.keys().hasAny(['lastSeen']) && request.resource.data.lastSeen == resource.data.lastSeen
         );
-
       allow list, delete: if false;
     }
 

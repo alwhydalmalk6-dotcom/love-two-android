@@ -28,17 +28,19 @@ import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-private val ChatBackground = Color(0xFF100B12)
-private val ChatPink = Color(0xFFF28AB2)
-private val ChatWhite = Color(0xFFFFF5FA)
-private val ChatMuted = Color(0xFFB9AAB5)
-private val MyBubble = Color(0xFF573044)
-private val PartnerBubble = Color(0xFF251B27)
+private val ChatBackground = Color(0xFF202020)
+private val ChatAccent = Color(0xFFFFFFFF) // أبيض بدلاً من الوردي
+private val ChatWhite = Color(0xFFFFFFFF)
+private val ChatMuted = Color(0xFFBDBDBD)
+private val MyBubble = Color(0xFF424242)
+private val PartnerBubble = Color(0xFF303030)
 
 @Composable
 fun ChatScreen(
     pairId: String,
-    currentUserId: String
+    currentUserId: String,
+    isOwner: Boolean = false,
+    onOpenOwnerDashboard: () -> Unit = {}
 ) {
     val messageManager = remember { MessageManager() }
     val pairManager = remember { PairManager() }
@@ -98,19 +100,31 @@ fun ChatScreen(
             Text("❤️", fontSize = 28.sp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        partner?.displayName ?: "LOVE TWO",
+                        color = ChatWhite,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                    if (partner?.isVerified == true) {
+                        Spacer(Modifier.width(5.dp))
+                        Text("✓", color = Color(0xFF42A5F5), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    }
+                }
                 Text(
-                    partner?.displayName ?: "LOVE TWO",
-                    color = ChatWhite,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-                Text(
-                    partner?.phoneNumber ?: "محادثتكما الخاصة",
+                    "محادثتكما الخاصة",
                     color = ChatMuted,
                     fontSize = 12.sp
                 )
             }
-            Text("♡", color = ChatPink, fontSize = 30.sp)
+            if (isOwner) {
+                TextButton(onClick = onOpenOwnerDashboard) {
+                    Text("🔐", fontSize = 20.sp)
+                }
+            } else {
+                Text("♡", color = ChatAccent, fontSize = 30.sp)
+            }
         }
 
         Box(
@@ -176,7 +190,7 @@ fun ChatScreen(
         if (error.isNotBlank()) {
             Text(
                 error,
-                color = ChatPink,
+                color = ChatAccent,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
@@ -210,7 +224,7 @@ fun ChatScreen(
             ) {
                 Text(
                     "ملصقات LOVE TWO ❤️",
-                    color = ChatPink,
+                    color = ChatAccent,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(6.dp))
@@ -242,7 +256,7 @@ fun ChatScreen(
                 showEmoji = false
                 keyboard?.hide()
             }) {
-                Text("▧", color = ChatPink, fontSize = 25.sp)
+                Text("▧", color = ChatAccent, fontSize = 25.sp)
             }
 
             Box(
@@ -301,7 +315,7 @@ fun ChatScreen(
             ) {
                 Text(
                     if (sending) "…" else "➤",
-                    color = ChatPink,
+                    color = ChatAccent,
                     fontSize = 27.sp
                 )
             }

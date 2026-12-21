@@ -75,6 +75,24 @@ class EmailAuthManager {
             }
     }
 
+
+    fun sendPasswordReset(
+        email: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank()) {
+            onError("أدخل بريدك الإلكتروني أولاً")
+            return
+        }
+        auth.sendPasswordResetEmail(cleanEmail)
+            .addOnSuccessListener { onSuccess() }
+            .addOnFailureListener {
+                onError(it.localizedMessage ?: "تعذر إرسال رابط استعادة كلمة المرور")
+            }
+    }
+
     fun isEmailVerified(): Boolean {
         return auth.currentUser?.isEmailVerified == true
     }
@@ -84,4 +102,6 @@ class EmailAuthManager {
     }
 
     fun currentUserId(): String? = auth.currentUser?.uid
+
+    fun currentUserEmail(): String? = auth.currentUser?.email
 }
