@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100B12">
+  <title>LOVE TWO ❤️</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #100B12;
+      color: #FFF5FA;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 24px;
+    }
+    main {
+      width: 100%;
+      max-width: 380px;
+      padding: 32px 24px;
+      background: #1A111C;
+      border-radius: 24px;
+    }
+    .heart { font-size: 58px; }
+    h1 { color: #F28AB2; margin-bottom: 8px; }
+    p { color: #B9AAB5; line-height: 1.8; }
+    a {
+      display: block;
+      margin-top: 24px;
+      padding: 15px;
+      border-radius: 14px;
+      background: #F28AB2;
+      color: #100B12;
+      text-decoration: none;
+      font-weight: bold;
+    }
+    #error { color: #ff8b8b; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="heart">❤️</div>
+    <h1>LOVE TWO</h1>
+    <p>عالم خاص يجمع قلبين فقط</p>
+    <p id="message">لديك دعوة خاصة للانضمام ❤️</p>
+    <a id="openApp" href="#">فتح تطبيق LOVE TWO</a>
+    <p id="error"></p>
+  </main>
+
+  <script>
+    const parts = location.pathname.split("/").filter(Boolean);
+    const token = parts.length >= 2 && parts[0] === "invite"
+      ? decodeURIComponent(parts[1])
+      : "";
+
+    const button = document.getElementById("openApp");
+
+    if (token) {
+      button.href = "lovetwo://invite/" + encodeURIComponent(token);
+    } else {
+      button.style.display = "none";
+      document.getElementById("error").textContent =
+        "رابط الدعوة غير مكتمل أو غير صحيح.";
+    }
+  </script>
+</body>
+</html>

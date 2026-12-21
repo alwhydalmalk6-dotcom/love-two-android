@@ -14,6 +14,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,19 +42,99 @@ private val White = Color(0xFFFFF5FA)
 private val Muted = Color(0xFFB9AAB5)
 private val Panel = Color(0xFF1A111C)
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme {
-                EmailLoginScreen()
+@Composable
+private fun PulsingHeart(size: Int = 58) {
+    val activity = LocalContext.current as? MainActivity
+    var active by remember {
+        mutableStateOf(
+            activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+        )
+    }
+
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            active = event == Lifecycle.Event.ON_START ||
+                event == Lifecycle.Event.ON_RESUME
+            if (event == Lifecycle.Event.ON_STOP ||
+                event == Lifecycle.Event.ON_PAUSE) {
+                active = false
             }
         }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose {
+            activity?.lifecycle?.removeObserver(observer)
+        }
+    }
+
+    if (active) {
+        val transition = rememberInfiniteTransition(label = "heartPulse")
+        val scale = transition.animateFloat(
+            initialValue = 0.90f,
+            targetValue = 1.10f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(700, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "heartScale"
+        )
+        Text(
+            "❤️",
+            fontSize = size.sp,
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+        )
+    } else {
+        Text("❤️", fontSize = size.sp)
+    }
+}
+
+
+class MainActivity : ComponentActivity() {
+    private val incomingInviteToken = mutableStateOf("")
+
+    private fun readInviteLink(intent: android.content.Intent?) {
+        val uri = intent?.data ?: return
+        val segments = uri.pathSegments
+        val token = when {
+            uri.scheme == "https" &&
+                uri.host == "love-two-chat.web.app" &&
+                segments.size >= 2 &&
+                segments[0] == "invite" -> segments[1]
+
+            uri.scheme == "lovetwo" &&
+                uri.host == "invite" &&
+                segments.isNotEmpty() -> segments[0]
+
+            else -> ""
+        }
+
+        if (token.isNotBlank()) {
+            incomingInviteToken.value = token.take(100)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        readInviteLink(intent)
+
+        setContent {
+            MaterialTheme {
+                EmailLoginScreen(incomingInviteToken.value)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readInviteLink(intent)
     }
 }
 
 @Composable
-fun EmailLoginScreen() {
+fun EmailLoginScreen(initialInviteToken: String = "") {
     val activity = androidx.compose.ui.platform.LocalContext.current as ComponentActivity
     val authManager = remember { EmailAuthManager() }
     val profileManager = remember { ProfileManager() }
@@ -71,6 +160,13 @@ fun EmailLoginScreen() {
     var profileSaving by remember { mutableStateOf(false) }
     var profileSaved by remember { mutableStateOf(false) }
     var inviteToken by remember { mutableStateOf("") }
+
+    LaunchedEffect(initialInviteToken) {
+        if (initialInviteToken.isNotBlank()) {
+            inviteToken = initialInviteToken
+            message = "تم استلام رمز الدعوة ❤️"
+        }
+    }
     var acceptingInvite by remember { mutableStateOf(false) }
     var pairId by remember { mutableStateOf<String?>(null) }
     var pairStatusLoaded by remember { mutableStateOf(false) }
@@ -195,12 +291,25 @@ fun EmailLoginScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                Icons.Default.Favorite,
-                contentDescription = null,
-                tint = Pink,
-                modifier = Modifier.size(58.dp)
-            )
+            IconButton(
+                onClick = {
+                    authManager.signOut()
+                    loggedIn = false
+                    emailVerified = false
+                    isCreatingAccount = false
+                    loading = false
+                    message = "حسابك محفوظ ❤️ يمكنك تسجيل الدخول لاحقاً."
+                },
+                modifier = Modifier.align(Alignment.Start)
+            ) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = "رجوع",
+                    tint = Pink
+                )
+            }
+
+            PulsingHeart()
 
             Spacer(Modifier.height(20.dp))
 
