@@ -196,7 +196,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
             val registration = inviteManager.listenJoinRequests(
                 creatorUid = uid,
                 onResult = { joinRequests = it },
-                onError = { message = it }
+                onError = { message = "خطأ طلبات الدعوة: $it" }
             )
             onDispose { registration.remove() }
         } else {
@@ -224,7 +224,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                     profileSaved = !profileName.isBlank()
                 },
                 onError = {
-                    message = it
+                    message = "خطأ تحميل الملف الشخصي: $it"
                     profileNameLoaded = true
                     profileLoaded = true
                 }
@@ -246,7 +246,7 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                     pairStatusLoaded = true
                 },
                 onError = { error ->
-                    message = error
+                    message = "خطأ حالة الارتباط: $error"
                     pairStatusError = true
                     pairStatusLoaded = true
                 }
