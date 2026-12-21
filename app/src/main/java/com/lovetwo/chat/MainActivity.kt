@@ -429,11 +429,13 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            Icons.Default.Favorite,
-            contentDescription = null,
-            tint = Pink,
-            modifier = Modifier.size(58.dp)
+        Image(
+            painter = painterResource(R.drawable.love_two_login),
+            contentDescription = "LOVE TWO - AS",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(230.dp)
         )
 
         Spacer(Modifier.height(14.dp))
