@@ -88,8 +88,8 @@ class ProfileManager {
         val cleanName = displayName.trim()
         val cleanPhone = phoneNumber.trim()
 
-        if (cleanName.length !in 2..30) {
-            onError("الاسم يجب أن يكون بين حرفين و30 حرفًا")
+        if (cleanName.length !in 2..10) {
+            onError("الاسم يجب أن يكون بين حرفين و10 أحرف")
             return
         }
 

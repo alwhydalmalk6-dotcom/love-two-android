@@ -479,12 +479,13 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
                 OutlinedTextField(
                     value = profileName,
                     onValueChange = {
-                        profileName = it.take(30)
+                        profileName = it.take(10)
                         profileSaved = false
                     },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("اسمك الشخصي") },
                     placeholder = { Text("اكتب اسمك هنا") },
+                    supportingText = { Text("${profileName.length} / 10", color = Muted) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = White,
