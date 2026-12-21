@@ -101,13 +101,18 @@ fun ContactInviteSection() {
                           recipientEmail = recipientEmail,
                         recipientPhone = phone,
                         onSuccess = { token ->
+                            val invitationLink =
+                                "https://love-two-chat.web.app/invite/$token"
+
                             val invitationText =
                                 "مرحبًا ${contact.name} ❤️\n\n" +
                                 "أدعوك للانضمام إلى LOVE TWO، " +
                                 "مساحتنا الخاصة التي تجمع قلبين فقط.\n\n" +
-                                "رمز الدعوة:\n$token\n\n" +
-                                "سجّل ببريدك الإلكتروني المؤكد ثم أدخل هذا الرمز لقبول الدعوة. " +
-                                "صلاحية الرمز 7 أيام."
+                                "اضغط على رابط الدعوة للانضمام:\n" +
+                                "$invitationLink\n\n" +
+                                "أو استخدم رمز الدعوة:\n$token\n\n" +
+                                "يجب التسجيل ببريدك الإلكتروني المؤكد. " +
+                                "صلاحية الرابط 7 أيام."
 
                             val encoded = Uri.encode(invitationText)
                             val whatsappNumber = phone.removePrefix("+")
@@ -157,7 +162,7 @@ fun ContactInviteSection() {
                     Spacer(Modifier.width(8.dp))
                     Text("جارٍ إنشاء الدعوة...")
                 } else {
-                    Text("تجهيز دعوة واتساب ❤️")
+                    Text("إنشاء رابط الدعوة ومشاركته ❤️")
                 }
             }
         }
