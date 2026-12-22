@@ -25,6 +25,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FirebaseFirestore
+import android.text.format.DateUtils
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -47,6 +49,8 @@ fun ChatScreen(
 
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var partner by remember { mutableStateOf<PartnerProfile?>(null) }
+    var partnerOnline by remember { mutableStateOf<Boolean?>(null) }
+    var partnerLastSeen by remember { mutableStateOf<Timestamp?>(null) }
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -64,6 +68,30 @@ fun ChatScreen(
             onResult = { partner = it },
             onError = { error = it }
         )
+    }
+
+    DisposableEffect(partner?.uid) {
+        val partnerUid = partner?.uid
+
+        if (partnerUid == null) {
+            partnerOnline = null
+            partnerLastSeen = null
+            onDispose { }
+        } else {
+            val registration = FirebaseFirestore.getInstance()
+                .collection("presence")
+                .document(partnerUid)
+                .addSnapshotListener { snapshot, exception ->
+                    if (exception == null && snapshot != null && snapshot.exists()) {
+                        partnerOnline = snapshot.getBoolean("online") == true
+                        partnerLastSeen = snapshot.getTimestamp("lastSeen")
+                    }
+                }
+
+            onDispose {
+                registration.remove()
+            }
+        }
     }
 
     DisposableEffect(pairId) {
@@ -113,8 +141,18 @@ fun ChatScreen(
                     }
                 }
                 Text(
-                    "محادثتكما الخاصة",
-                    color = ChatMuted,
+                    when (partnerOnline) {
+                        true -> "● متصل الآن"
+                        false -> partnerLastSeen?.let {
+                            formatPartnerLastSeen(it)
+                        } ?: "غير متصل"
+                        null -> "جاري تحديث الحالة..."
+                    },
+                    color = if (partnerOnline == true) {
+                        Color(0xFF4CAF50)
+                    } else {
+                        ChatMuted
+                    },
                     fontSize = 12.sp
                 )
             }
@@ -320,6 +358,18 @@ fun ChatScreen(
                 )
             }
         }
+    }
+}
+
+private fun formatPartnerLastSeen(timestamp: Timestamp): String {
+    val date = timestamp.toDate()
+
+    return if (DateUtils.isToday(date.time)) {
+        "آخر ظهور اليوم الساعة " +
+            SimpleDateFormat("hh:mm a", Locale.getDefault()).format(date)
+    } else {
+        "آخر ظهور " +
+            SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault()).format(date)
     }
 }
 
