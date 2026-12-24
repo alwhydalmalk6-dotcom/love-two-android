@@ -1,5 +1,10 @@
 package com.lovetwo.chat
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import android.os.Bundle
@@ -137,6 +142,7 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 EmailLoginScreen(incomingInviteToken.value)
+                    UpdatePrompt()
             }
         }
     }
@@ -145,6 +151,87 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readInviteLink(intent)
+    }
+}
+
+
+@Composable
+private fun UpdatePrompt() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var dismissed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        updateInfo = withContext(Dispatchers.IO) {
+            AppUpdateChecker.check(context.applicationContext)
+        }
+    }
+
+    val update = updateInfo
+
+    if (update != null && !dismissed) {
+        AlertDialog(
+            onDismissRequest = { dismissed = true },
+            title = {
+                Text("تحديث جديد متوفر ❤️")
+            },
+            text = {
+                Column {
+                    Text("يتوفر إصدار جديد من LOVE TWO: ${update.version}")
+                    Spacer(Modifier.height(10.dp))
+                    Text("اضغط تحديث الآن لتنزيل النسخة الرسمية.")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "إذا طلب Android السماح بالتثبيت، فعّل السماح ثم ارجع واضغط تحديث الآن مرة أخرى.",
+                        color = Muted
+                    )
+                    if (downloading) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("جارٍ تنزيل التحديث...")
+                    }
+                    if (error.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(error, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !downloading,
+                    onClick = {
+                        scope.launch {
+                            downloading = true
+                            error = ""
+                            try {
+                                val file = UpdateInstaller.download(
+                                    context,
+                                    update.apkUrl
+                                )
+                                UpdateInstaller.install(context, file)
+                            } catch (e: Exception) {
+                                error = e.message ?: "تعذر تثبيت التحديث"
+                            } finally {
+                                downloading = false
+                            }
+                        }
+                    }
+                ) {
+                    Text("تحديث الآن")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !downloading,
+                    onClick = { dismissed = true }
+                ) {
+                    Text("لاحقاً")
+                }
+            }
+        )
     }
 }
 
