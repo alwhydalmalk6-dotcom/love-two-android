@@ -238,19 +238,16 @@ fun ChatScreen(
                                     )
 
                                     if (mine) {
-                                        val receiptColor = when {
-                                            message.readBy == partner?.uid ->
-                                                Color(0xFF42A5F5)
-                                            else -> ChatMuted
-                                        }
+                                        val partnerUid = partner?.uid
+                                        val isRead = partnerUid != null &&
+                                            message.readBy == partnerUid
+                                        val isDelivered = partnerUid != null &&
+                                            message.deliveredTo == partnerUid
 
-                                        val receipt = when {
-                                            message.readBy == partner?.uid &&
-                                                partner?.uid != null -> "✓✓"
-                                            message.deliveredTo == partner?.uid &&
-                                                partner?.uid != null -> "✓✓"
-                                            else -> "✓"
-                                        }
+                                        val receiptColor =
+                                            if (isRead) Color(0xFF42A5F5) else ChatMuted
+                                        val receipt =
+                                            if (isRead || isDelivered) "✓✓" else "✓"
 
                                         Text(
                                             receipt,
