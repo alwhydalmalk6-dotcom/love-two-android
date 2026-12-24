@@ -3,6 +3,12 @@ package com.lovetwo.chat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import android.os.Bundle
+import androidx.core.content.ContextCompat
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.os.Build
+import android.content.pm.PackageManager
+import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -182,8 +188,18 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
     val pairManager = remember { PairManager() }
 
     val uid = authManager.currentUserId()
+
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            // Token registration is handled by LaunchedEffect.
+        }
+
     val isOwner = authManager.currentUserEmail()?.equals(LOVE_TWO_OWNER_EMAIL, ignoreCase = true) == true
     var showOwnerDashboard by remember { mutableStateOf(false) }
+    var loggingOut by remember { mutableStateOf(false) }
+    var logoutMessage by remember { mutableStateOf("") }
     var verificationMessage by remember { mutableStateOf("") }
     var requestingVerification by remember { mutableStateOf(false) }
     val verificationManager = remember { VerificationManager() }
@@ -257,6 +273,27 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
             }
         } else {
             onDispose { }
+        }
+    }
+
+    // FCM_TOKEN_REGISTRATION_EFFECT
+    LaunchedEffect(loggedIn, emailVerified, uid) {
+        if (loggedIn && emailVerified && uid != null) {
+            FcmTokenManager().registerCurrentToken { error ->
+                message = "تعذر تسجيل الإشعارات: $error"
+            }
+
+            if (
+                Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(
+                    activity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            }
         }
     }
 
@@ -417,11 +454,40 @@ fun EmailLoginScreen(initialInviteToken: String = "") {
         activePairId != null &&
         uid != null
     ) {
-        ChatScreen(
+        LoveTwoHomeScreen(
             pairId = activePairId,
             currentUserId = uid,
             isOwner = isOwner,
-            onOpenOwnerDashboard = { showOwnerDashboard = true }
+            onOpenOwnerDashboard = { showOwnerDashboard = true },
+            isLoggingOut = loggingOut,
+            logoutMessage = logoutMessage,
+            onLogout = {
+                if (!loggingOut) {
+                    loggingOut = true
+                    logoutMessage = ""
+
+                    FcmTokenManager().unregisterCurrentUserTokens(
+                        onSuccess = {
+                            authManager.signOut()
+                            loggedIn = false
+                            emailVerified = false
+                            profileSaved = false
+                            profileLoaded = false
+                            profileNameLoaded = false
+                            pairStatusLoaded = false
+                            pairStatusError = false
+                            pairId = null
+                            showOwnerDashboard = false
+                            loggingOut = false
+                            logoutMessage = ""
+                        },
+                        onError = { error ->
+                            loggingOut = false
+                            logoutMessage = "تعذر تسجيل الخروج بأمان: $error"
+                        }
+                    )
+                }
+            }
         )
         return
     }

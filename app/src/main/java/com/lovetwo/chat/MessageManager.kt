@@ -6,6 +6,9 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class ChatMessage(
     val id: String,
@@ -19,19 +22,23 @@ class MessageManager {
     private val db = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
 
+    private val notificationWorkerUrl =
+        "https://love-two-notifications.alwhydalmalk6.workers.dev"
+
     fun sendMessage(
         pairId: String,
         text: String,
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        val uid = auth.currentUser?.uid
+        val user = auth.currentUser
 
-        if (uid == null) {
+        if (user == null) {
             onError("يجب تسجيل الدخول أولاً")
             return
         }
 
+        val uid = user.uid
         val cleanText = text.trim()
 
         if (pairId.isBlank()) {
@@ -54,12 +61,78 @@ class MessageManager {
             .document(pairId)
             .collection("messages")
             .add(message)
-            .addOnSuccessListener {
+            .addOnSuccessListener { messageRef ->
+
+                // نجاح حفظ الرسالة لا يعتمد على نجاح الإشعار.
                 onSuccess()
+
+                // إرسال الإشعار في الخلفية.
+                user.getIdToken(false)
+                    .addOnSuccessListener { tokenResult ->
+                        val idToken = tokenResult.token
+                        if (!idToken.isNullOrBlank()) {
+                            sendNotificationRequest(
+                                idToken = idToken,
+                                pairId = pairId,
+                                messageId = messageRef.id
+                            )
+                        }
+                    }
             }
-            .addOnFailureListener {
-                onError(it.localizedMessage ?: "تعذر إرسال الرسالة")
+            .addOnFailureListener { error ->
+                onError(error.localizedMessage ?: "تعذر إرسال الرسالة")
             }
+    }
+
+    private fun sendNotificationRequest(
+        idToken: String,
+        pairId: String,
+        messageId: String
+    ) {
+        Thread {
+            var connection: HttpURLConnection? = null
+
+            try {
+                connection = (URL(notificationWorkerUrl)
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty(
+                        "Authorization",
+                        "Bearer $idToken"
+                    )
+                    setRequestProperty(
+                        "Content-Type",
+                        "application/json; charset=utf-8"
+                    )
+                }
+
+                val body = JSONObject().apply {
+                    put("pairId", pairId)
+                    put("messageId", messageId)
+                }.toString()
+
+                connection.outputStream.use { output ->
+                    output.write(body.toByteArray(Charsets.UTF_8))
+                }
+
+                // قراءة نتيجة الطلب دون التأثير على إرسال الرسالة.
+                val responseCode = connection.responseCode
+
+                if (responseCode !in 200..299) {
+                    connection.errorStream?.close()
+                } else {
+                    connection.inputStream?.close()
+                }
+
+            } catch (_: Exception) {
+                // فشل الإشعار لا يلغي الرسالة المحفوظة.
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
     }
 
     fun listenMessages(
@@ -73,8 +146,11 @@ class MessageManager {
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(100)
             .addSnapshotListener { snapshot, error ->
+
                 if (error != null) {
-                    onError(error.localizedMessage ?: "تعذر استقبال الرسائل")
+                    onError(
+                        error.localizedMessage ?: "تعذر استقبال الرسائل"
+                    )
                     return@addSnapshotListener
                 }
 

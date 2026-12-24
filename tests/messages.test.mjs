@@ -7,7 +7,7 @@ const env = await initializeTestEnvironment({
   projectId: 'love-two-chat',
   firestore: {
     host: '127.0.0.1',
-    port: 8080,
+    port: 8081,
     rules: readFileSync('firestore.rules', 'utf8')
   }
 });

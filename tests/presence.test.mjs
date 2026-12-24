@@ -8,7 +8,7 @@ const env = await initializeTestEnvironment({
   projectId: PROJECT_ID,
   firestore: {
     host: '127.0.0.1',
-    port: 8080,
+    port: 8081,
     rules: readFileSync('firestore.rules', 'utf8')
   }
 });

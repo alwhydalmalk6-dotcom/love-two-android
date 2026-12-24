@@ -42,7 +42,8 @@ fun ChatScreen(
     pairId: String,
     currentUserId: String,
     isOwner: Boolean = false,
-    onOpenOwnerDashboard: () -> Unit = {}
+    onOpenOwnerDashboard: () -> Unit = {},
+    onBack: (() -> Unit)? = null
 ) {
     val messageManager = remember { MessageManager() }
     val pairManager = remember { PairManager() }
@@ -125,6 +126,11 @@ fun ChatScreen(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (onBack != null) {
+                TextButton(onClick = onBack) {
+                    Text("‹", color = ChatWhite, fontSize = 32.sp)
+                }
+            }
             Text("❤️", fontSize = 28.sp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
