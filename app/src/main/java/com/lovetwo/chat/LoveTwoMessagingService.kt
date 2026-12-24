@@ -21,6 +21,14 @@ class LoveTwoMessagingService : FirebaseMessagingService() {
 
         val title = message.data["title"] ?: "LOVE TWO ❤️"
         val body = message.data["body"] ?: "وصلتك رسالة جديدة"
+
+        val pairId = message.data["pairId"]
+        val messageId = message.data["messageId"]
+
+        if (!pairId.isNullOrBlank() && !messageId.isNullOrBlank()) {
+            MessageManager().markDelivered(pairId, messageId)
+        }
+
         showNotification(title, body)
     }
 

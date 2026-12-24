@@ -13,6 +13,7 @@ const env = await initializeTestEnvironment({
 });
 
 before(async () => {
+  await env.clearFirestore();
   await env.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), 'pairs/pair123'), {
       members: ['alice', 'bob'],

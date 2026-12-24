@@ -14,7 +14,9 @@ data class ChatMessage(
     val id: String,
     val senderId: String,
     val text: String,
-    val createdAt: Timestamp?
+    val createdAt: Timestamp?,
+    val deliveredTo: String? = null,
+    val readBy: String? = null
 )
 
 class MessageManager {
@@ -163,7 +165,9 @@ class MessageManager {
                             id = document.id,
                             senderId = sender,
                             text = content,
-                            createdAt = document.getTimestamp("createdAt")
+                            createdAt = document.getTimestamp("createdAt"),
+                            deliveredTo = document.getString("deliveredTo"),
+                            readBy = document.getString("readBy")
                         )
                     } else {
                         null
@@ -172,5 +176,57 @@ class MessageManager {
 
                 onMessages(messages.reversed())
             }
+    }
+
+    fun markDelivered(pairId: String, messageId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        val ref = db.collection("pairs")
+            .document(pairId)
+            .collection("messages")
+            .document(messageId)
+
+        ref.get().addOnSuccessListener { snapshot ->
+            if (snapshot.exists() &&
+                snapshot.getString("senderId") != uid &&
+                snapshot.getString("deliveredTo") == null
+            ) {
+                ref.update(
+                    "deliveredTo", uid,
+                    "deliveredAt", FieldValue.serverTimestamp()
+                )
+            }
+        }
+    }
+
+    fun markRead(pairId: String, messageId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        val ref = db.collection("pairs")
+            .document(pairId)
+            .collection("messages")
+            .document(messageId)
+
+        ref.get().addOnSuccessListener { snapshot ->
+            if (!snapshot.exists() ||
+                snapshot.getString("senderId") == uid ||
+                snapshot.getString("readBy") != null
+            ) return@addOnSuccessListener
+
+            fun updateRead() {
+                ref.update(
+                    "readBy", uid,
+                    "readAt", FieldValue.serverTimestamp()
+                )
+            }
+
+            when (snapshot.getString("deliveredTo")) {
+                uid -> updateRead()
+                null -> ref.update(
+                    "deliveredTo", uid,
+                    "deliveredAt", FieldValue.serverTimestamp()
+                ).addOnSuccessListener {
+                    updateRead()
+                }
+            }
+        }
     }
 }

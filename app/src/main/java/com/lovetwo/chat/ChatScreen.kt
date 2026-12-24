@@ -107,6 +107,14 @@ fun ChatScreen(
         onDispose { registration.remove() }
     }
 
+    LaunchedEffect(messages, pairId, currentUserId) {
+        messages.forEach { message ->
+            if (message.senderId != currentUserId) {
+                messageManager.markRead(pairId, message.id)
+            }
+        }
+    }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
@@ -218,12 +226,40 @@ fun ChatScreen(
                                 fontSize = 16.sp
                             )
                             message.createdAt?.let {
-                                Text(
-                                    formatMessageTime(it),
-                                    color = ChatMuted,
-                                    fontSize = 10.sp,
-                                    modifier = Modifier.align(Alignment.End)
-                                )
+                                Row(
+                                    modifier = Modifier.align(Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        formatMessageTime(it),
+                                        color = ChatMuted,
+                                        fontSize = 10.sp
+                                    )
+
+                                    if (mine) {
+                                        val receiptColor = when {
+                                            message.readBy == partner?.uid ->
+                                                Color(0xFF42A5F5)
+                                            else -> ChatMuted
+                                        }
+
+                                        val receipt = when {
+                                            message.readBy == partner?.uid &&
+                                                partner?.uid != null -> "✓✓"
+                                            message.deliveredTo == partner?.uid &&
+                                                partner?.uid != null -> "✓✓"
+                                            else -> "✓"
+                                        }
+
+                                        Text(
+                                            receipt,
+                                            color = receiptColor,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

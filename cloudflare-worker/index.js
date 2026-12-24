@@ -278,7 +278,7 @@ async function markNotificationSent(eventId, accessToken) {
   );
 }
 
-async function sendFcm(token, title, body, accessToken) {
+async function sendFcm(token, title, body, accessToken, pairId, messageId) {
   const response = await fetch(FCM_URL, {
     method: "POST",
     headers: {
@@ -290,7 +290,9 @@ async function sendFcm(token, title, body, accessToken) {
         token,
         data: {
           title: String(title).slice(0, 100),
-          body: String(body).slice(0, 4000)
+          body: String(body).slice(0, 4000),
+          pairId: String(pairId),
+          messageId: String(messageId)
         },
         android: {
           priority: "HIGH",
@@ -425,7 +427,7 @@ async function handleRequest(request, env) {
 
   const results = await Promise.all(
     tokens.map(token =>
-      sendFcm(token, senderName, message.text, accessToken)
+      sendFcm(token, senderName, message.text, accessToken, pairId, messageId)
         .catch(() => false)
     )
   );
