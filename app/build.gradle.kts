@@ -13,8 +13,24 @@ android {
         applicationId = "com.lovetwo.chat"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("VERSION_CODE").orElse("1").get().toInt()
+        versionName = providers.gradleProperty("VERSION_NAME").orElse("1.0").get()
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("signing/lovetwo-release.jks")
+            storePassword = System.getenv("LOVE_TWO_STORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("LOVE_TWO_KEY_ALIAS") ?: "lovetwo"
+            keyPassword = System.getenv("LOVE_TWO_KEY_PASSWORD") ?: ""
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
@@ -45,8 +61,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.core:core-ktx:1.15.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
