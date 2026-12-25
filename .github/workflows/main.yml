@@ -1,4 +1,4 @@
-name: Build LOVE TWO
+name: Build NOVA Messenger
 
 on:
   workflow_dispatch:
@@ -33,5 +33,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LOVE-TWO-debug
+          name: NOVA-Messenger-debug
           path: app/build/outputs/apk/debug/*.apk
